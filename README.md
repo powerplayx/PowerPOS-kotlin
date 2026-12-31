@@ -8,6 +8,8 @@ This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/
 **APK:** [PowerPOS-kotlin-2.0.0-debug.apk](dist/PowerPOS-kotlin-2.0.0-debug.apk)  
 **SHA-256:** `570BE06E18B0E26310173213819AB19C9AFCE266C8129CF74EE1FB3ACB39C0F2`
 
+**License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
+
 The APK is built and signed with the local debug key. Replace it with a private release keystore before store distribution.
 
 ## Screenshots
@@ -155,6 +157,16 @@ Other intentional changes:
 - Shop settings can only be saved by an Administrator.
 - Cashiers can open the catalogue but cannot create, edit, delete products/add-ons/categories or apply discounts.
 - The demo seed adds sample add-ons to eight menu items.
+
+## License
+
+PowerPOS Kotlin is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+
+- **Free for personal use and other noncommercial purposes.** You may use, modify and distribute the software for noncommercial purposes under the terms of the license.
+- **Commercial use requires a separate license.** Using the software in or for a business, selling it or modified versions, or offering paid services based on it is not permitted under the free license. To request commercial licensing, contact [@powerplayx](https://github.com/powerplayx) or open an issue in this repository.
+- **Keep the notices.** Redistributed copies must include the license terms and the copyright notice in [LICENSE](LICENSE).
+
+The Sarabun font remains under the SIL Open Font License (`app/src/main/assets/OFL-Sarabun.txt`); other third-party material keeps its own terms.
 
 ## Credits
 
