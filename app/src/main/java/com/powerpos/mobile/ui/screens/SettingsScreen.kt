@@ -1,0 +1,385 @@
+package com.powerpos.mobile.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.powerpos.mobile.BuildConfig
+import com.powerpos.mobile.domain.Money
+import com.powerpos.mobile.domain.PromptPay
+import com.powerpos.mobile.ui.AppUiState
+import com.powerpos.mobile.ui.PosViewModel
+import com.powerpos.mobile.ui.theme.BrandSoft
+import com.powerpos.mobile.ui.theme.EyebrowStyle
+
+@Composable
+fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifier = Modifier) {
+    val shop = state.shop
+    val user = state.user
+    if (shop == null || user == null) return
+    val isAdmin = user.isAdmin
+    var name by remember(shop.id) { mutableStateOf(shop.name) }
+    var address by remember(shop.id) { mutableStateOf(shop.address) }
+    var phone by remember(shop.id) { mutableStateOf(shop.phone) }
+    var email by remember(shop.id) { mutableStateOf(shop.email) }
+    var receiptHeader by remember(shop.id) { mutableStateOf(shop.receiptHeader) }
+    var receiptFooter by remember(shop.id) { mutableStateOf(shop.receiptFooter) }
+    var currency by remember(shop.id) { mutableStateOf(shop.currencySymbol) }
+    var vat by remember(shop.id) { mutableStateOf(Money.quantity(shop.vatPercent).replace(",", "")) }
+    var service by remember(shop.id) { mutableStateOf(Money.quantity(shop.serviceChargePercent).replace(",", "")) }
+    var quota by remember(shop.id) { mutableStateOf(shop.dailyBillQuota.toString()) }
+    var negativeStock by remember(shop.id) { mutableStateOf(shop.allowNegativeStock) }
+    var promptPayId by remember(shop.id) { mutableStateOf(shop.promptPayId) }
+    var promptPayName by remember(shop.id) { mutableStateOf(shop.promptPayName) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(top = 16.dp, bottom = 14.dp),
+        ) {
+            Text("Shop settings", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "These values drive the register, receipts and reports on this device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!isAdmin) {
+                Surface(
+                    shape = RoundedCornerShape(15.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Only an Administrator can save shop settings. You can review them here and change the theme on this device.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+
+            SettingsCard(
+                icon = Icons.Outlined.Storefront,
+                title = "SHOP DETAILS",
+                modifier = Modifier.padding(top = 14.dp),
+            ) {
+                SettingsField("Shop name", name, { name = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
+                SettingsField("Address", address, { address = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsField("Phone", phone, { phone = it; error = null }, enabled = isAdmin, modifier = Modifier.weight(1f))
+                    SettingsField("Receipt header", receiptHeader, { receiptHeader = it; error = null }, enabled = isAdmin, modifier = Modifier.weight(1f))
+                }
+                SettingsField("Email", email, { email = it; error = null }, enabled = isAdmin, keyboardType = KeyboardType.Email, modifier = Modifier.fillMaxWidth())
+                SettingsField("Receipt footer", receiptFooter, { receiptFooter = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
+                SettingsField("Currency symbol", currency, { currency = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
+            }
+
+            SettingsCard(
+                icon = Icons.Outlined.ReceiptLong,
+                title = "CHARGES, QUOTA & STOCK",
+                modifier = Modifier.padding(top = 12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsField("VAT %", vat, { vat = it; error = null }, enabled = isAdmin, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                    SettingsField("Service charge %", service, { service = it; error = null }, enabled = isAdmin, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                }
+                SettingsField("Daily bill quota", quota, { quota = it; error = null }, enabled = isAdmin, keyboardType = KeyboardType.Number, modifier = Modifier.fillMaxWidth())
+                Text(
+                    "Discount and service charge are calculated before VAT. Add-on prices are part of the item price before all three.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                SettingSwitch(
+                    title = "Allow negative stock",
+                    body = "Let cashiers sell more than the recorded quantity on hand.",
+                    checked = negativeStock,
+                    enabled = isAdmin,
+                    onChange = { negativeStock = it },
+                )
+            }
+
+            SettingsCard(
+                icon = Icons.Outlined.AccountBalanceWallet,
+                title = "PROMPTPAY",
+                modifier = Modifier.padding(top = 12.dp),
+            ) {
+                SettingsField(
+                    "PromptPay phone, national ID or e-wallet ID",
+                    promptPayId,
+                    { promptPayId = it; error = null },
+                    enabled = isAdmin,
+                    keyboardType = KeyboardType.Phone,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SettingsField("Account name (shown beside QR)", promptPayName, { promptPayName = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
+                Text(
+                    "Accepted examples: 0812345678, +66 81 234 5678, a 13-digit national ID or a 15-digit e-wallet ID. The QR is built and scanned offline.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            SettingsCard(
+                icon = Icons.Outlined.Person,
+                title = "THIS DEVICE & ACCOUNT",
+                modifier = Modifier.padding(top = 12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = BrandSoft, modifier = Modifier.size(44.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(user.initials, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(user.fullName, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${user.roleLabel} · ${user.username} · default Price ${user.priceTier}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = viewModel::logout,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Outlined.Logout, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Sign out")
+                    }
+                }
+                SettingSwitch(
+                    title = "Dark theme",
+                    body = "Saved for this device and also available from the top bar.",
+                    checked = state.darkTheme,
+                    enabled = true,
+                    onChange = { viewModel.toggleTheme() },
+                    icon = if (state.darkTheme) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                )
+            }
+            if (error != null) {
+                Surface(
+                    shape = RoundedCornerShape(13.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                ) {
+                    Text(
+                        error!!,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+            Text(
+                "PowerPOS Kotlin ${BuildConfig.VERSION_NAME} · offline SQLite shop",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 14.dp),
+            )
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+            shadowElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (isAdmin) "Changes are stored only on this device." else "Read-only for ${user.roleLabel}.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                Button(
+                    onClick = {
+                        if (saving || !isAdmin) return@Button
+                        error = null
+                        try {
+                            if (name.isBlank()) throw IllegalArgumentException("Shop name is required.")
+                            val vatValue = vat.trim().replace(",", "").toDoubleOrNull()
+                                ?: throw IllegalArgumentException("VAT must be a number between 0 and 100.")
+                            val serviceValue = service.trim().replace(",", "").toDoubleOrNull()
+                                ?: throw IllegalArgumentException("Service charge must be a number between 0 and 100.")
+                            if (vatValue !in 0.0..100.0) throw IllegalArgumentException("VAT must be between 0 and 100.")
+                            if (serviceValue !in 0.0..100.0) throw IllegalArgumentException("Service charge must be between 0 and 100.")
+                            val quotaValue = quota.trim().toIntOrNull()
+                                ?: throw IllegalArgumentException("Daily bill quota must be a whole number.")
+                            if (quotaValue < 1) throw IllegalArgumentException("Daily bill quota must be at least 1.")
+                            if (promptPayId.isNotBlank() && PromptPay.parse(promptPayId) == null) {
+                                throw IllegalArgumentException("Enter a valid PromptPay phone number, 13-digit national ID or 15-digit e-wallet ID.")
+                            }
+                            saving = true
+                            val update = shop.copy(
+                                name = name.trim(),
+                                address = address.trim(),
+                                phone = phone.trim(),
+                                email = email.trim(),
+                                receiptHeader = receiptHeader.trim(),
+                                receiptFooter = receiptFooter.trim(),
+                                currencySymbol = currency.trim().ifBlank { "฿" },
+                                vatPercent = Money.round2(vatValue),
+                                serviceChargePercent = Money.round2(serviceValue),
+                                dailyBillQuota = quotaValue,
+                                allowNegativeStock = negativeStock,
+                                promptPayId = promptPayId.trim(),
+                                promptPayName = promptPayName.trim(),
+                            )
+                            viewModel.saveShop(update) { result ->
+                                saving = false
+                                result.onSuccess {
+                                    viewModel.notify("Shop settings saved.")
+                                }.onFailure {
+                                    error = it.message ?: "The shop settings could not be saved."
+                                }
+                            }
+                        } catch (exception: Exception) {
+                            error = exception.message ?: "Check the shop settings."
+                        }
+                    },
+                    enabled = isAdmin && !saving,
+                    shape = RoundedCornerShape(13.dp),
+                    modifier = Modifier.height(44.dp),
+                ) { Text(if (saving) "Saving…" else "Save settings") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 1.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(title, style = EyebrowStyle, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(7.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        enabled = enabled,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        modifier = modifier.padding(vertical = 3.dp),
+    )
+}
+
+@Composable
+private fun SettingSwitch(
+    title: String,
+    body: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+    icon: ImageVector? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(19.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}

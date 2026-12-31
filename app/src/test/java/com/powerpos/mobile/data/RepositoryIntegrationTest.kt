@@ -1,0 +1,234 @@
+package com.powerpos.mobile.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.powerpos.mobile.PowerPosApp
+import com.powerpos.mobile.domain.CartEngine
+import com.powerpos.mobile.domain.Money
+import com.powerpos.mobile.domain.OptionDraft
+import com.powerpos.mobile.domain.OptionSnapshot
+import com.powerpos.mobile.domain.Product
+import com.powerpos.mobile.domain.ProductOption
+import com.powerpos.mobile.domain.ReceiptFormatter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Exercises the real SQLite schema and the add-on lifecycle through hold,
+ * resume, deactivation, checkout and reporting. Runs on Robolectric so it can
+ * be repeated without a connected tablet.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = PowerPosApp::class)
+class RepositoryIntegrationTest {
+    @Test
+    fun addOnsSurviveTheFullOfflineSaleLifecycle() {
+        val app = ApplicationProvider.getApplicationContext<PowerPosApp>()
+        val context: Context = app
+        app.deleteDatabase(PosRepository.DB_NAME)
+        File(context.filesDir, "products").deleteRecursively()
+        val repo = PosRepository(context)
+        repo.initialize()
+
+        // --- demo data and auth ---
+        val shop = repo.getShop()
+        assertNotNull(shop)
+        shop!!
+        assertEquals("PowerPOS Demo Shop", shop.name)
+        assertEquals(7.0, shop.vatPercent, 0.0001)
+        assertEquals(3, repo.countUsers())
+        assertNotNull(repo.authenticate("admin", "admin123"))
+        assertNotNull(repo.authenticate("manager", "manager123"))
+        assertNotNull(repo.authenticate("cashier", "cashier123"))
+        assertNull(repo.authenticate("admin", "wrong"))
+        assertTrue(repo.getProducts(shop.id).size >= 20)
+        assertTrue(repo.getCategories(shop.id).isNotEmpty())
+
+        val padThai = repo.getProducts(shop.id).first { it.description == "Pad Thai" }
+        assertEquals(3, padThai.optionCount)
+        val initialOptions = repo.getActiveOptions(padThai.id)
+        assertEquals(listOf("Extra peanuts", "Extra shrimp", "No egg"), initialOptions.map { it.name })
+        val peanuts = initialOptions.first { it.name == "Extra peanuts" }
+        val noEgg = initialOptions.first { it.name == "No egg" }
+        val extraShrimp = initialOptions.first { it.name == "Extra shrimp" }
+        assertEquals(10.0, peanuts.price, 0.001)
+        assertEquals(0.0, noEgg.price, 0.001)
+        val selection = CartEngine.snapshot(listOf(peanuts, noEgg))
+        assertEquals(listOf(peanuts.id, noEgg.id).sorted(), selection.map { it.id })
+
+        // --- two combinations of the same product are two lines, pricing stacks on tier ---
+        var cart = CartEngine.add(emptyList(), padThai, emptyList())
+        cart = CartEngine.add(cart, padThai, selection, qty = 2.0)
+        assertEquals(2, cart.size)
+        assertEquals(287.0, CartEngine.let { Money.round2(cart.sumOf { it.lineTotal(1) }) }, 0.001)
+        assertEquals(99.0, cart.first { it.options.isNotEmpty() }.unitPrice(1), 0.001)
+
+        // --- hold and resume keep the exact option snapshots ---
+        val admin = repo.authenticate("admin", "admin123")!!
+        val held = repo.holdBill(shop.id, admin.id, 1, cart, 7.0, "Table 4")
+        assertEquals("Table 4", held.note)
+        assertEquals(280.0, held.total, 0.001)
+        assertEquals(1, repo.countPending(shop.id))
+        val pending = repo.getPendingBills(shop.id).single()
+        assertEquals(listOf(peanuts.id, noEgg.id).sorted(), pending.items.first { it.options.isNotEmpty() }.options.map { it.id })
+        val (resumedBill, resumedCart) = repo.resumePending(shop.id, pending.id)
+        assertEquals("Table 4", resumedBill.note)
+        assertEquals(2, resumedCart.size)
+        assertEquals(7.0, resumedBill.discount, 0.001)
+        assertEquals(287.0, CartEngine.let { Money.round2(resumedCart.sumOf { it.lineTotal(1) }) }, 0.001)
+        assertEquals(0, repo.countPending(shop.id))
+
+        // --- hold another bill that uses No egg, then deactivate that option ---
+        val risky = repo.holdBill(
+            shop.id, admin.id, 1,
+            CartEngine.add(emptyList(), padThai, selection), 0.0, "Risky option",
+        )
+        val updatedRows = listOf(
+            OptionDraft(peanuts.id, "Extra peanuts", "12.50"),
+            OptionDraft(extraShrimp.id, "Extra shrimp", "40.00"),
+            OptionDraft(0, "Extra tofu", "15.00"),
+        )
+        val updatedOptions = repo.saveProductOptions(padThai.id, updatedRows)
+        assertEquals(listOf("Extra peanuts", "Extra shrimp", "Extra tofu"), updatedOptions.map { it.name })
+        assertEquals(12.5, updatedOptions.first().price, 0.001)
+        assertEquals(peanuts.id, updatedOptions.first().id)
+        val allOptionRows = repo.getAllOptions(padThai.id)
+        assertTrue("Removed add-on rows are deactivated, not deleted", allOptionRows.any { it.id == noEgg.id && !it.active })
+        assertFalse(repo.getActiveOptions(padThai.id).any { it.id == noEgg.id })
+
+        // Resuming the old bill must fail and must leave the bill in place.
+        assertThrows(IllegalArgumentException::class.java) { repo.resumePending(shop.id, risky.id) }
+        assertEquals(1, repo.countPending(shop.id))
+        assertThrows(IllegalArgumentException::class.java) {
+            repo.resumePending(shop.id, 999_999L)
+        }
+        repo.deletePending(shop.id, risky.id)
+        assertEquals(0, repo.countPending(shop.id))
+
+        // Stale option snapshots are rejected at checkout too.
+        val staleCart = CartEngine.add(emptyList(), padThai, listOf(OptionSnapshot(noEgg.id, "No egg", 0.0)))
+        assertThrows(IllegalArgumentException::class.java) {
+            repo.checkout(admin.id, 1, staleCart, 0.0, "cash", 1_000_000.0, "")
+        }
+        assertEquals(0, repo.getRecentSales(shop.id).size)
+
+        // --- checkout: fresh add-on price and tax are recalculated server-side (local DB) ---
+        val freshPeanuts = repo.getActiveOptions(padThai.id).first { it.name == "Extra peanuts" }
+        val tofu = repo.getActiveOptions(padThai.id).first { it.name == "Extra tofu" }
+        var saleCart = CartEngine.add(emptyList(), padThai, CartEngine.snapshot(listOf(freshPeanuts)), qty = 2.0)
+        // Same product, different add-on combination: a separate line.
+        saleCart = CartEngine.add(saleCart, padThai, emptyList(), qty = 1.0)
+        // A line offering a stale price snapshot is refreshed to the live add-on price.
+        saleCart = saleCart.map { line ->
+            if (line.options.isNotEmpty()) line.copy(options = line.options.map { it.copy(price = 0.01) }) else line
+        }
+        val stockBefore = repo.getProduct(padThai.id)!!.qty
+        val sale = repo.checkout(admin.id, 1, saleCart, 7.0, "cash", 310.0, "Table 4")
+        assertEquals("POWERPOS-" + SimpleDateFormat("yyMMdd", Locale.US).format(Date()) + "-0001", sale.receiptNo)
+        // (89 + 12.50) * 2 + 89 = 292.00; less 7 discount = 285; VAT 7% = 19.95; total 304.95.
+        assertEquals(292.0, sale.subtotal, 0.001)
+        assertEquals(7.0, sale.discount, 0.001)
+        assertEquals(19.95, sale.vatAmount, 0.001)
+        assertEquals(304.95, sale.total, 0.001)
+        assertEquals(5.05, sale.change, 0.001)
+        assertEquals(2, sale.lines.size)
+        assertEquals(101.5, sale.lines.first { it.options.isNotEmpty() }.unitPrice, 0.001)
+        assertEquals(listOf(freshPeanuts.id), sale.lines.first { it.options.isNotEmpty() }.options.map { it.id })
+        assertEquals(stockBefore - 3.0, repo.getProduct(padThai.id)!!.qty, 0.001)
+        assertNull("Tofu was not selected and must not leak onto the snapshot", sale.lines.flatMap { it.options }.firstOrNull { it.id == tofu.id })
+
+        val loaded = repo.getSale(sale.id)!!
+        assertEquals(sale.receiptNo, loaded.receiptNo)
+        assertEquals(2, loaded.lines.size)
+        assertEquals("Extra peanuts", loaded.lines.first { it.options.isNotEmpty() }.options.single().name)
+        val one = repo.getSale(sale.id)
+        assertEquals(1, one!!.lines.count { it.options.isEmpty() })
+        assertEquals(1, repo.getSale(sale.id)!!.lines.count { it.options.isNotEmpty() })
+
+        val receipt = ReceiptFormatter.text(loaded)
+        assertTrue(receipt.contains("Extra peanuts +฿12.50"))
+        assertTrue(receipt.contains("304.95"))
+        assertTrue(receipt.contains("Table 4"))
+
+        val recent = repo.getRecentSales(shop.id)
+        assertEquals(1, recent.size)
+        assertEquals(true, recent.single().hasAddOns)
+        assertEquals(3.0, recent.single().itemCount, 0.001)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val report = repo.getReport(shop.id, today, today)
+        assertEquals(1, report.bills)
+        assertEquals(304.95, report.total, 0.001)
+        assertEquals(2.0, report.itemsWithAddOns, 0.001)
+        assertEquals(203.0, report.revenueWithAddOns, 0.001)
+        assertEquals(3.0, report.items, 0.001)
+        assertEquals(1, report.payments.count { it.method == "cash" })
+        assertTrue(report.topProducts.any { it.description == "Pad Thai" && it.optionQuantity == 2.0 })
+        assertTrue(report.lowStock.isNotEmpty())
+
+        val csv = repo.salesCsv(shop.id)
+        assertTrue(csv.startsWith("receipt_no,"))
+        assertTrue(csv.contains("Extra peanuts"))
+        assertTrue(csv.contains(sale.receiptNo))
+        assertEquals(1, repo.getDayStats(shop.id).bills)
+        assertEquals(304.95, repo.getDayStats(shop.id).revenue, 0.001)
+
+        // --- product + add-on editor create/update, and category reassignment ---
+        val category = repo.saveCategory(shop.id, 0, "Test drinks", "#123456")
+        val product = repo.saveProduct(
+            Product(
+                shopId = shop.id,
+                categoryId = category.id,
+                barcode = "TEST-1001",
+                description = "Kotlin Soda",
+                qty = 8.0,
+                unit = "glass",
+                lowStockLevel = 2.0,
+                price1 = 50.0,
+                price2 = 55.0,
+                price3 = 60.0,
+                cost = 10.0,
+            ),
+            listOf(OptionDraft(0, "Extra lime", "5.00"), OptionDraft(0, "No ice", "0")),
+            isNew = true,
+            allowNegativeStock = false,
+            userId = admin.id,
+        )
+        assertTrue(product.id > 0)
+        assertEquals(2, product.optionCount)
+        assertEquals(category.id, product.categoryId)
+        assertNotNull(repo.getProductByBarcode(shop.id, "TEST-1001"))
+        val sodaOptions = repo.getActiveOptions(product.id)
+        assertThrows(IllegalArgumentException::class.java) {
+            repo.saveProductOptions(product.id, listOf(OptionDraft(0, "extra lime", "1"), OptionDraft(0, "Extra lime", "2")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            repo.saveProduct(product.copy(id = 0, barcode = "TEST-1001"), emptyList(), isNew = true, allowNegativeStock = false, userId = admin.id)
+        }
+        val editedOptions = repo.saveProductOptions(
+            product.id,
+            listOf(OptionDraft(sodaOptions[0].id, "Extra lime", "6.00")),
+        )
+        assertEquals(sodaOptions[0].id, editedOptions.single().id)
+        assertEquals(6.0, editedOptions.single().price, 0.001)
+        assertTrue(repo.getAllOptions(product.id).any { it.id == sodaOptions[1].id && !it.active })
+        val moved = repo.deleteCategory(shop.id, category.id)
+        assertEquals(1, moved)
+        assertNull(repo.getCategory(category.id))
+        assertNull(repo.getProduct(product.id)!!.categoryId)
+        val deletion = repo.deleteProducts(shop.id, listOf(product.id))
+        assertEquals(1, deletion.productsDeleted)
+        assertEquals(0, repo.getProducts(shop.id).count { it.id == product.id })
+    }
+}

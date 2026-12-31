@@ -1,0 +1,439 @@
+package com.powerpos.mobile.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.PauseCircleOutline
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.powerpos.mobile.domain.CartLine
+import com.powerpos.mobile.domain.Money
+import com.powerpos.mobile.domain.Totals
+import com.powerpos.mobile.ui.AppUiState
+import com.powerpos.mobile.ui.PosViewModel
+import com.powerpos.mobile.ui.theme.BrandDark
+import com.powerpos.mobile.ui.theme.BrandSoft
+
+/**
+ * The current order. Used both as a fixed tablet panel and inside the phone
+ * cart sheet, so the add-on-aware line rendering stays identical everywhere.
+ */
+@Composable
+fun CartPanel(
+    state: AppUiState,
+    viewModel: PosViewModel,
+    onEditAddOns: (CartLine) -> Unit,
+    onCharge: () -> Unit,
+    modifier: Modifier = Modifier,
+    onDismissRequest: (() -> Unit)? = null,
+) {
+    val currency = state.shop?.currencySymbol ?: "฿"
+    val totals = state.cartTotals
+    var showHold by remember { mutableStateOf(false) }
+    var showDiscount by remember { mutableStateOf(false) }
+    var showClear by remember { mutableStateOf(false) }
+    var quantityLine by remember { mutableStateOf<CartLine?>(null) }
+    val itemCount = Totals.itemCount(state.cart)
+    val canDiscount = state.user?.canDiscount == true
+
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 14.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Current order", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (state.cart.isEmpty()) "Nothing added yet" else "${Money.quantity(itemCount)} item${if (itemCount == 1.0) "" else "s"} · ${state.cart.size} line${if (state.cart.size == 1) "" else "s"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Pill("Price ${state.tier}")
+            if (state.cart.isNotEmpty()) {
+                TextButton(onClick = { showClear = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                    Text("Clear", color = BrandDark)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            (1..3).forEach { priceTier ->
+                FilterChip(
+                    selected = state.tier == priceTier,
+                    onClick = { viewModel.setTier(priceTier) },
+                    label = { Text("Price $priceTier", style = MaterialTheme.typography.labelMedium) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (state.activeOrderNote.isNotBlank()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = BrandSoft,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.EventNote, contentDescription = null, tint = BrandDark, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        state.activeOrderNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (state.cart.isEmpty()) {
+            EmptyState(
+                title = "Start the order",
+                body = "Tap a product to add it. Each add-on combination becomes its own line.",
+                icon = { Icon(Icons.Outlined.ShoppingBag, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                compact = true,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(state.cart, key = { it.lineId }) { line ->
+                    CartLineCard(
+                        line = line,
+                        state = state,
+                        currency = currency,
+                        onEditAddOns = { onEditAddOns(line) },
+                        onQuantityTap = { quantityLine = line },
+                        onDecrease = {
+                            if (line.qty > 1.0) viewModel.setQuantity(line.lineId, line.qty - 1.0)
+                        },
+                        onIncrease = { viewModel.setQuantity(line.lineId, line.qty + 1.0) },
+                        onRemove = { viewModel.removeLine(line.lineId) },
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+            shadowElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 12.dp, bottom = 14.dp),
+            ) {
+                SummaryRow("Subtotal", Money.money(totals.subtotal, currency))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Discount",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (totals.discount > 0) {
+                        Text(
+                            "-${Money.money(totals.discount, currency)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BrandDark,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    TextButton(
+                        onClick = { showDiscount = true },
+                        enabled = canDiscount && state.cart.isNotEmpty(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            when {
+                                !canDiscount -> "Manager only"
+                                totals.discount > 0 -> "Edit"
+                                else -> "Add discount"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+                if ((state.shop?.serviceChargePercent ?: 0.0) > 0) {
+                    SummaryRow(
+                        "Service charge (${Money.quantity(state.shop?.serviceChargePercent ?: 0.0)}%)",
+                        Money.money(totals.serviceCharge, currency),
+                    )
+                }
+                if ((state.shop?.vatPercent ?: 0.0) > 0) {
+                    SummaryRow(
+                        "VAT (${Money.quantity(state.shop?.vatPercent ?: 0.0)}%)",
+                        Money.money(totals.vatAmount, currency),
+                    )
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 7.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                SummaryRow("Total", Money.money(totals.total, currency), emphasized = true)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showHold = true },
+                        enabled = state.cart.isNotEmpty(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Outlined.PauseCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Hold")
+                    }
+                    Button(
+                        onClick = onCharge,
+                        enabled = state.cart.isNotEmpty(),
+                        modifier = Modifier
+                            .weight(1.45f)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Outlined.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Charge ${Money.money(totals.total, currency)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (onDismissRequest != null) {
+                    TextButton(
+                        onClick = onDismissRequest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                    ) { Text("Order more") }
+                }
+            }
+        }
+    }
+
+    if (showHold) {
+        HoldBillDialog(
+            onConfirm = { note ->
+                showHold = false
+                viewModel.holdCart(note)
+            },
+            onDismiss = { showHold = false },
+        )
+    }
+    if (showDiscount) {
+        DiscountDialog(
+            currency = currency,
+            initial = state.discount,
+            subtotal = totals.subtotal,
+            onConfirm = {
+                showDiscount = false
+                viewModel.setDiscount(it)
+            },
+            onDismiss = { showDiscount = false },
+        )
+    }
+    if (showClear) {
+        ConfirmDialog(
+            title = "Clear this order?",
+            message = "Every line, including its add-ons, will be removed. Held bills are not affected.",
+            confirmLabel = "Clear order",
+            destructive = true,
+            onConfirm = {
+                showClear = false
+                viewModel.clearCart()
+            },
+            onDismiss = { showClear = false },
+        )
+    }
+    quantityLine?.let { line ->
+        QuantityDialog(
+            title = line.product.description,
+            initial = line.qty,
+            unit = line.product.unit,
+            onConfirm = {
+                viewModel.setQuantity(line.lineId, it)
+                quantityLine = null
+            },
+            onDismiss = { quantityLine = null },
+        )
+    }
+}
+
+@Composable
+private fun CartLineCard(
+    line: CartLine,
+    state: AppUiState,
+    currency: String,
+    onEditAddOns: () -> Unit,
+    onQuantityTap: () -> Unit,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val canEditAddOns = (state.activeOptions[line.product.id]?.isNotEmpty() == true) || line.options.isNotEmpty()
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(modifier = Modifier.padding(10.dp)) {
+            ProductImage(
+                path = line.product.imagePath,
+                contentDescription = line.product.description,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+                fallbackText = line.product.description,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            line.product.description,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (line.options.isNotEmpty()) {
+                            Text(
+                                line.options.joinToString("\n") { "• ${it.label(currency)}" },
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 16.sp),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        } else if (canEditAddOns) {
+                            Text(
+                                "No add-ons selected",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            Money.money(line.lineTotal(state.tier), currency),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            "${Money.money(line.unitPrice(state.tier), currency)} each",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onDecrease,
+                                enabled = line.qty > 1.0,
+                                modifier = Modifier.size(34.dp),
+                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(16.dp)) }
+                            Text(
+                                Money.quantity(line.qty),
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onQuantityTap)
+                                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                            )
+                            IconButton(
+                                onClick = onIncrease,
+                                modifier = Modifier.size(34.dp),
+                            ) { Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(16.dp)) }
+                        }
+                    }
+                    if (canEditAddOns) {
+                        TextButton(
+                            onClick = onEditAddOns,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        ) {
+                            Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add-ons", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier.size(34.dp),
+                    ) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove ${line.product.description}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(19.dp)) }
+                }
+            }
+        }
+    }
+}
