@@ -1,12 +1,25 @@
-# PowerPOS Kotlin — testing rule
+# PowerPOS Kotlin — testing rules
 
-## Always test on the Honor X7
+## Designated test devices
 
-This project must be tested on the **Honor X7** (Honor Pad X7, model `JMS-L09`) only.
+Test PowerPOS Kotlin on both designated devices:
 
-- After every update or rebuild, install the new build and test it on the Honor X7 before reporting it complete.
-- Check `adb devices -l` before testing. Identify the device by model `JMS-L09` (reported as Honor Pad X7) and confirm connectivity with `adb shell getprop ro.product.model`. If it is not listed, stop and ask for the Honor X7 to be connected; do not substitute another phone, tablet emulator, or the mi5tablet.
-- When more than one device is attached, pass the Honor X7 serial explicitly to every `adb` command with `-s <serial>`.
-- Install updates in place without wiping existing app data. Prefer an in-place update and avoid uninstalling the app.
-- After installing, launch the app on the Honor X7 and verify the changed screens and flows before reporting the work complete.
-- Capture README screenshots and test notes from the Honor X7 unless a document explicitly labels an image as coming from an older device.
+- **Honor X7** — Honor Pad X7, model `JMS-L09`, Android 15.
+- **Xiaomi Mi 10T Pro** — referred to as `mi10tpro`; identify it with `adb shell getprop ro.product.model` and record its model here after the first successful wireless connection.
+
+Do not substitute the mi5tablet, an emulator, or any other phone.
+
+## For every update or rebuild
+
+- After every app update or rebuild, install the new build and test it on both designated devices before reporting it complete.
+- Check `adb devices -l` before testing. Confirm each device's identity with `adb shell getprop ro.product.model`. If either designated device is missing, stop and ask for it to be connected or paired, and report clearly which device still needs testing.
+- When more than one device is attached, pass the specific device serial (USB) or `host:port` (wireless) explicitly to every `adb` command with `-s <serial>`.
+- Install updates in place without wiping existing app data. Prefer an in-place update and avoid uninstalling the app unless the user explicitly asks.
+- After installing, launch the app and verify the changed screens and flows on the device(s) before reporting the work complete.
+- Capture README screenshots and test notes from a designated test device, and identify which device the capture came from.
+
+## Wireless ADB pairing (Mi 10T Pro)
+
+- Wireless debugging pairing codes and ports are short-lived. Ask for a fresh IP:port and six-digit code whenever pairing is needed, and keep the device's "Pair device with pairing code" dialog open until pairing finishes.
+- Never commit pairing codes, ADB keys, tokens, or private device addresses to the repository.
+- Pair with `adb pair <host:port> <code>`, then confirm the new transport with `adb devices -l`. If the pairing port refuses connections, ask the user to reopen the pairing dialog and provide the new endpoint and code; do not reuse an old code.

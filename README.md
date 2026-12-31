@@ -14,7 +14,7 @@ The APK is built and signed with the local debug key. Replace it with a private 
 
 ## Screenshots
 
-Captured on the required test target: **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15). See [AGENTS.md](AGENTS.md) for the project testing rule.
+Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of the two designated test devices. The other is the **Xiaomi Mi 10T Pro** (`mi10tpro`); see [AGENTS.md](AGENTS.md) for the testing rules.
 
 | Register and fixed cart | Add-on chooser | Receipt with add-ons |
 |---|---|---|
@@ -124,6 +124,8 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 `local.properties` points at the local SDK and is excluded by `.gitignore`. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Tests
+
+Designated test devices are the **Honor X7** and the **Xiaomi Mi 10T Pro** (`mi10tpro`), as recorded in [AGENTS.md](AGENTS.md). The recorded device pass below was performed on the Honor X7.
 
 `testDebugUnitTest` runs 22 tests:
 
