@@ -161,7 +161,7 @@ Designated test devices are the **Honor X7** and the **Xiaomi Mi 10T Pro** (`mi1
 
 The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) from an installed 2.0.99 build: automatic discovery of the GitHub release, update dialog, HTTPS download, package/version verification, the Android “Install unknown apps” permission screen, return to the app, package-installer confirmation, and a successful in-place upgrade to 2.1.0 (versionCode 20100). The same Honor X7 pass covered its short landscape register, login, add-ons, cart, hold/resume, checkout, receipt, print preview, product editor, category manager, settings and drawer sign-out. No crashes were logged.
 
-The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) is paired and connected for testing, and its test-device identity is recorded in [AGENTS.md](AGENTS.md). MIUI currently blocks ADB APK installs with `INSTALL_FAILED_USER_RESTRICTED` and blocks shell input injection on that device, so its 2.1.0 device pass is still pending until “Install via USB” and “USB debugging (Security settings)” are enabled or the APK is installed manually.
+The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) is paired and connected for testing, and its test-device identity is recorded in [AGENTS.md](AGENTS.md). Its 2.1.0 device pass is still pending: MIUI on this unit rejects ADB APK installs with `INSTALL_FAILED_USER_RESTRICTED` and rejects shell input with `INJECT_EVENTS`, so the APK could not yet be installed and driven through the update flow there. A reboot or a fresh debugging authorization may be required on the device.
 
 ## Data
 

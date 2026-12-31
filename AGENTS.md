@@ -23,3 +23,9 @@ Do not substitute the mi5tablet, an emulator, or any other phone.
 - Wireless debugging pairing codes and ports are short-lived. Ask for a fresh IP:port and six-digit code whenever pairing is needed, and keep the device's "Pair device with pairing code" dialog open until pairing finishes.
 - Never commit pairing codes, ADB keys, tokens, or private device addresses to the repository.
 - Pair with `adb pair <host:port> <code>`. The pairing endpoint is separate from the normal wireless debugging connection endpoint; after pairing, connect with the IP and port shown on the device's main Wireless debugging screen, then confirm with `adb devices -l`. If the pairing port refuses connections, ask the user to reopen the pairing dialog and provide the new endpoint and code; do not reuse an old code.
+
+## Known Mi 10T Pro blocker (2027-01-01)
+
+- Wireless pairing and `adb connect` work, and the device reports `M2007J3SG` / `apollo` / Android 12.
+- On this unit MIUI still rejects ADB APK installs with `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user` and rejects shell input with `SecurityException: Injecting to another application requires INJECT_EVENTS permission`, even after the user enabled “Install via USB” and “USB debugging (Security settings)”.
+- The 2.1.0 device pass on this unit is therefore pending. Before retrying, try rebooting the device or revoking/renewing its wireless debugging authorization, or install the APK manually; do not report the Mi 10T Pro pass as complete until the app is installed, launched and tested on it.
