@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,10 +76,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.PowerPosApp
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.ui.components.ReceiptDialog
+import com.powerpos.mobile.ui.components.UpdateDialog
 import com.powerpos.mobile.ui.screens.LoginScreen
 import com.powerpos.mobile.ui.screens.PendingBillsScreen
 import com.powerpos.mobile.ui.screens.ProductsScreen
@@ -97,9 +102,17 @@ fun AppRoot(viewModel: PosViewModel, state: AppUiState) {
     val app = context.applicationContext as? PowerPosApp
     val snackbarHostState = remember { SnackbarHostState() }
     var crashReport by remember { mutableStateOf(app?.readLastCrash()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { message -> snackbarHostState.showSnackbar(message) }
+    }
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.onAppResumed()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Box(
@@ -132,6 +145,15 @@ fun AppRoot(viewModel: PosViewModel, state: AppUiState) {
 
     state.receipt?.let { sale ->
         ReceiptDialog(record = sale, onDismiss = viewModel::dismissReceipt)
+    }
+
+    if (state.update.dialogOpen && state.update.available != null) {
+        UpdateDialog(
+            update = state.update,
+            onDismiss = viewModel::dismissUpdateDialog,
+            onDownload = viewModel::downloadUpdate,
+            onInstall = viewModel::installDownloadedUpdate,
+        )
     }
 
     crashReport?.let { report ->

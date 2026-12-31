@@ -5,7 +5,7 @@
 Test PowerPOS Kotlin on both designated devices:
 
 - **Honor X7** — Honor Pad X7, model `JMS-L09`, Android 15.
-- **Xiaomi Mi 10T Pro** — referred to as `mi10tpro`; identify it with `adb shell getprop ro.product.model` and record its model here after the first successful wireless connection.
+- **Xiaomi Mi 10T Pro** — referred to as `mi10tpro`, model `M2007J3SG` (codename `apollo`), Android 12 / API 31.
 
 Do not substitute the mi5tablet, an emulator, or any other phone.
 
@@ -22,4 +22,4 @@ Do not substitute the mi5tablet, an emulator, or any other phone.
 
 - Wireless debugging pairing codes and ports are short-lived. Ask for a fresh IP:port and six-digit code whenever pairing is needed, and keep the device's "Pair device with pairing code" dialog open until pairing finishes.
 - Never commit pairing codes, ADB keys, tokens, or private device addresses to the repository.
-- Pair with `adb pair <host:port> <code>`, then confirm the new transport with `adb devices -l`. If the pairing port refuses connections, ask the user to reopen the pairing dialog and provide the new endpoint and code; do not reuse an old code.
+- Pair with `adb pair <host:port> <code>`. The pairing endpoint is separate from the normal wireless debugging connection endpoint; after pairing, connect with the IP and port shown on the device's main Wireless debugging screen, then confirm with `adb devices -l`. If the pairing port refuses connections, ask the user to reopen the pairing dialog and provide the new endpoint and code; do not reuse an old code.

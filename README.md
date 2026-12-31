@@ -4,17 +4,17 @@ A native Android, offline-first point-of-sale app rewritten in **Kotlin + Jetpac
 
 This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the Honor X7 test device; this app installs beside it as `com.powerpos.mobile.kotlin`.
 
-**Version:** 2.0.0 (versionCode 20000)  
-**APK:** [PowerPOS-kotlin-2.0.0-debug.apk](dist/PowerPOS-kotlin-2.0.0-debug.apk)  
-**SHA-256:** `570BE06E18B0E26310173213819AB19C9AFCE266C8129CF74EE1FB3ACB39C0F2`
+**Version:** 2.1.0 (versionCode 20100)<br>
+**APK:** [PowerPOS-kotlin-2.1.0-debug.apk](dist/PowerPOS-kotlin-2.1.0-debug.apk)<br>
+**SHA-256:** `1636898514EA4CCD3C38B001E4C39CE5A65126F7F56FCC9FC29309DA20BD61A6`
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
 
-The APK is built and signed with the local debug key. Replace it with a private release keystore before store distribution.
+The APK is built and signed with the local debug key. Replace it with a private release keystore before store distribution. The in-app updater only installs APKs signed with the same key and carrying a higher versionCode.
 
 ## Screenshots
 
-Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of the two designated test devices. The other is the **Xiaomi Mi 10T Pro** (`mi10tpro`); see [AGENTS.md](AGENTS.md) for the testing rules.
+Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of the two designated test devices. The other is the **Xiaomi Mi 10T Pro** (`mi10tpro`, model `M2007J3SG`, Android 12); see [AGENTS.md](AGENTS.md) for the testing rules.
 
 | Register and fixed cart | Add-on chooser | Receipt with add-ons |
 |---|---|---|
@@ -32,7 +32,7 @@ Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of
 | `manager` | `manager123` | Manager |
 | `cashier` | `cashier123` | Cashier |
 
-The first launch creates the local SQLite database, the 27-product demo menu with photos, and 16 demo add-ons across eight products. No network connection is needed after installation.
+The first launch creates the local SQLite database, the 27-product demo menu with photos, and 16 demo add-ons across eight products. The shop works offline; network access is only used for GitHub release checks and update downloads.
 
 ## What it does
 
@@ -51,8 +51,23 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Products and add-ons** — search, create and edit products, prices, stock, category, photo picker, and an add-on row editor with up to 20 options per product.
 - **Categories** — add, rename, recolour or delete. Deleting a category moves its products to Uncategorised; it does not delete products or sales history.
 - **Pending bills** — inspect the note, item lines and selected add-ons; resume or delete a held bill.
+- **GitHub auto-update** — checks the latest published GitHub Release at launch (this can be switched off under Shop settings → UPDATES) and on demand with **Check now**. It shows the newer version and release notes, downloads the release APK over HTTPS with progress, validates that it belongs to this app and has a newer versionCode, then opens Android’s package installer. Android requires the user to confirm the update and allow “Install unknown apps” for PowerPOS; updates are not silent.
 - **Shop settings** — shop identity, receipt header/footer, currency, VAT, service charge, daily quota, negative-stock permission, PromptPay details, dark theme.
-- **Offline storage** — SQLite database in app-private storage; product photos copied into `filesDir/products/`. The app requests no network permission.
+- **Offline storage** — SQLite database in app-private storage; product photos copied into `filesDir/products/`. Network permission is used only by the updater.
+
+## GitHub releases and in-app updates
+
+The updater reads `https://api.github.com/repos/powerplayx/PowerPOS-kotlin/releases/latest` and compares the release tag (for example `v2.1.0`) with the installed `versionName` numerically. A release must satisfy these conditions to be offered and installed:
+
+1. It is the latest published, non-draft, non-prerelease GitHub Release.
+2. Its tag is newer than the installed versionName, using numeric components (`v2.1.0` becomes `2.1.0`).
+3. Its assets include an APK, preferably named `PowerPOS-*.apk`.
+4. That APK has this app's package name (`com.powerpos.mobile.kotlin`) and a strictly higher versionCode than the installed build.
+5. Android accepts it as an in-place update: the signing certificate must match the installed app.
+
+The APK is downloaded to the app cache (`cacheDir/updates`) through the app's FileProvider and handed to the system package installer. The app checks download size, package name and versionCode before showing the installer; it does not silently install or bypass Android’s confirmation. The **Updates** card in Shop settings shows the installed version, the automatic-check switch, a manual **Check now** button, and a link to reopen a dismissed update. Download progress is shown in the update dialog, and install permission is requested through Android’s “Install unknown apps” screen when needed.
+
+For maintainers: bump `versionName`/`versionCode` in `app/build.gradle.kts`, build the APK, create a GitHub Release tagged `vX.Y.Z`, and attach the APK that is signed with the same key as earlier releases. Changing the signing key breaks in-place update installation; users must reinstall manually once after a key change.
 
 ## Add-on items, matching PowerPOS-online
 
@@ -96,13 +111,16 @@ app/src/main/java/com/powerpos/mobile/
   ui/screens/                     Login, Register, Pending, Products, ProductEditor,
                                   CategoryManager, Sales, Reports, Settings
   ui/theme/Theme.kt               Light/dark Material 3 theme and Sarabun typography
-app/src/test/java/...             22 JUnit/Robolectric tests
+  update/UpdateManager.kt         GitHub release check, version compare, APK download/verification
+  ui/components/UpdateDialog.kt   Update prompt, progress and installer handoff
+app/src/main/res/xml/update_paths.xml   FileProvider cache path for the update APK
+app/src/test/java/...             30 JUnit/Robolectric tests
 docs/ADDONS.md                    Add-on design notes
 docs/screenshots/                 Captured tablet screenshots
-dist/PowerPOS-kotlin-2.0.0-debug.apk
+dist/PowerPOS-kotlin-2.1.0-debug.apk
 ```
 
-The main source set is 28 Kotlin files (~8,640 lines); there are no Java source files and no WebView.
+The main source set is 30 Kotlin files (~9,600 lines); there are no Java source files and no WebView.
 
 ## Build
 
@@ -127,14 +145,17 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 
 Designated test devices are the **Honor X7** and the **Xiaomi Mi 10T Pro** (`mi10tpro`), as recorded in [AGENTS.md](AGENTS.md). The recorded device pass below was performed on the Honor X7.
 
-`testDebugUnitTest` runs 22 tests:
+`testDebugUnitTest` runs 30 tests:
 
 - `AddOnDomainTest` — option selection keys, deduplication, tier pricing, same/different combination merging, option editing and quantity merge, removed-option rejection, validation limits, tax/discount ordering.
 - `UtilitiesTest` — money rounding/formatting, photo filename parser, PromptPay CRC/payload, roles.
 - `ReceiptFormatterTest` — add-on names/prices and totals in receipts, paper preference fallback.
 - `RepositoryIntegrationTest` — real SQLite via Robolectric: demo seed and login, add-on snapshots through hold/resume, deactivation of removed options, stale-option checkout rejection, live price refresh, stock aggregation, sale snapshots, receipts, reports, CSV, product/option CRUD and category reassignment.
+- `UpdateManagerTest` — release version comparison, APK asset selection, release parsing, malformed/insecure payload rejection and download-size formatting.
 
-The final 2.0.0 build was installed and exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) in its short landscape viewport: side-by-side login, seeded photo catalogue, scrollable add-on chooser, bottom cart bar and scrollable cart sheet, hold with note, pending list, resume, checkout with visible footer, receipt, Android print preview, product editor add-on rows, category manager and drawer sign-out. The responsive fixes for this device are covered by that device pass; no crashes were logged.
+The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) from an installed 2.0.99 build: automatic discovery of the GitHub release, update dialog, HTTPS download, package/version verification, the Android “Install unknown apps” permission screen, return to the app, package-installer confirmation, and a successful in-place upgrade to 2.1.0 (versionCode 20100). The same Honor X7 pass covered its short landscape register, login, add-ons, cart, hold/resume, checkout, receipt, print preview, product editor, category manager, settings and drawer sign-out. No crashes were logged.
+
+The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) is paired and connected for testing, and its test-device identity is recorded in [AGENTS.md](AGENTS.md). MIUI currently blocks ADB APK installs with `INSTALL_FAILED_USER_RESTRICTED` and blocks shell input injection on that device, so its 2.1.0 device pass is still pending until “Install via USB” and “USB debugging (Security settings)” are enabled or the APK is installed manually.
 
 ## Data
 
@@ -151,7 +172,8 @@ This is a functional core rewrite with a complete add-on path, not a line-for-li
 - camera barcode scanning — the register supports typing a barcode and searching the catalogue;
 - bulk JPG/folder import with filename-based product creation;
 - the MariaDB/PostgreSQL **Upgrade** sync, `settings.sync`, server photo upload and store ZIP export;
-- the order-removal log, separate-order mode, pre-bill printing, customer email and GitHub update check;
+- the order-removal log, separate-order mode, pre-bill printing and customer email;
+- silent unattended updates — the app downloads and verifies the APK, but Android requires the user to confirm installation (and may show a Play Protect prompt);
 - full A4 invoice styling — A4 prints the same receipt content in a larger readable layout rather than the Java app’s multi-page invoice design.
 
 Other intentional changes:

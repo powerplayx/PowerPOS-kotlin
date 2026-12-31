@@ -1,8 +1,14 @@
 package com.powerpos.mobile.ui
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.PowerPosApp
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
@@ -22,6 +28,10 @@ import com.powerpos.mobile.domain.Shop
 import com.powerpos.mobile.domain.ShopReport
 import com.powerpos.mobile.domain.Totals
 import com.powerpos.mobile.domain.User
+import com.powerpos.mobile.update.AvailableUpdate
+import com.powerpos.mobile.update.UpdateCheck
+import com.powerpos.mobile.update.UpdateException
+import com.powerpos.mobile.update.UpdateManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,11 +55,29 @@ enum class MainSection(val title: String) {
     SETTINGS("Shop settings"),
 }
 
+data class UpdateUiState(
+    val checking: Boolean = false,
+    val available: AvailableUpdate? = null,
+    val dialogOpen: Boolean = false,
+    val downloading: Boolean = false,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long? = null,
+    val downloadedPath: String? = null,
+    val pendingInstallPath: String? = null,
+    val error: String? = null,
+    val installMessage: String? = null,
+) {
+    val progress: Float?
+        get() = totalBytes?.takeIf { it > 0L }?.let { (downloadedBytes.toFloat() / it).coerceIn(0f, 1f) }
+}
+
 data class AppUiState(
     val loading: Boolean = true,
     val fatalError: String? = null,
     val initialized: Boolean = false,
     val darkTheme: Boolean = false,
+    val autoUpdateCheck: Boolean = true,
+    val update: UpdateUiState = UpdateUiState(),
     val user: User? = null,
     val shop: Shop? = null,
     val categories: List<Category> = emptyList(),
@@ -105,7 +133,12 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = app.repository
     private val prefs = application.getSharedPreferences("powerpos", 0)
 
-    private val _state = MutableStateFlow(AppUiState(darkTheme = prefs.getBoolean("dark_theme", false)))
+    private val _state = MutableStateFlow(
+        AppUiState(
+            darkTheme = prefs.getBoolean("dark_theme", false),
+            autoUpdateCheck = prefs.getBoolean("auto_update_check", true),
+        ),
+    )
     val state: StateFlow<AppUiState> = _state.asStateFlow()
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 24)
@@ -135,6 +168,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         stats = loaded.stats,
                     )
                 }
+                if (_state.value.autoUpdateCheck) checkForUpdates(manual = false)
             } catch (exception: Exception) {
                 _state.update { it.copy(loading = false, initialized = true, fatalError = exception.message ?: "Unknown error") }
             }
@@ -571,6 +605,239 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 null
             }
             onResult(csv)
+        }
+    }
+
+    // ------------------------------------------------------------------ updates ---
+
+    fun setAutoUpdateCheck(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_update_check", enabled).apply()
+        _state.update { it.copy(autoUpdateCheck = enabled) }
+    }
+
+    /**
+     * Checks the latest GitHub release. Manual checks report their outcome via
+     * a snackbar; the automatic launch check stays silent unless an update is
+     * available (then the update dialog opens).
+     */
+    fun checkForUpdates(manual: Boolean) {
+        val current = _state.value.update
+        if (current.checking || current.downloading) return
+        _state.update { it.copy(update = UpdateUiState(checking = true)) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                UpdateManager.fetchLatestRelease(BuildConfig.VERSION_NAME)
+            }
+            when (result) {
+                is UpdateCheck.Available -> {
+                    _state.update {
+                        it.copy(update = UpdateUiState(available = result.update, dialogOpen = true))
+                    }
+                }
+                is UpdateCheck.UpToDate -> {
+                    _state.update { it.copy(update = UpdateUiState()) }
+                    if (manual) {
+                        _events.tryEmit("You're on the latest version (${result.currentVersion}).")
+                    }
+                }
+                UpdateCheck.NoRelease -> {
+                    _state.update { it.copy(update = UpdateUiState()) }
+                    if (manual) {
+                        _events.tryEmit("No PowerPOS release has been published on GitHub yet.")
+                    }
+                }
+                is UpdateCheck.Unavailable -> {
+                    _state.update { it.copy(update = UpdateUiState(error = result.message)) }
+                    if (manual) _events.tryEmit(result.message)
+                }
+            }
+        }
+    }
+
+    fun reopenUpdateDialog() {
+        val update = _state.value.update
+        if (update.available != null) {
+            _state.update { it.copy(update = it.update.copy(dialogOpen = true, error = null)) }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        val update = _state.value.update
+        if (update.downloading) return
+        _state.update {
+            it.copy(update = it.update.copy(dialogOpen = false, error = null, installMessage = null))
+        }
+    }
+
+    fun downloadUpdate() {
+        val update = _state.value.update.available ?: return
+        val current = _state.value.update
+        if (current.checking || current.downloading) return
+        val initialTotal = update.asset.size.takeIf { it > 0L }
+        _state.update {
+            it.copy(
+                update = it.update.copy(
+                    dialogOpen = true,
+                    downloading = true,
+                    downloadedBytes = 0L,
+                    totalBytes = initialTotal,
+                    downloadedPath = null,
+                    pendingInstallPath = null,
+                    error = null,
+                    installMessage = null,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            var lastPercent = -1
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    UpdateManager.downloadApk(
+                        update = update,
+                        destinationDir = File(app.cacheDir, "updates"),
+                    ) { downloaded, total ->
+                        val percent = if (total != null && total > 0L) ((downloaded * 100L) / total).toInt() else -1
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            _state.update { state ->
+                                state.copy(
+                                    update = state.update.copy(
+                                        downloadedBytes = downloaded,
+                                        totalBytes = total ?: state.update.totalBytes,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    UpdateManager.verifyDownloadedApk(
+                        context = app,
+                        file = file,
+                        expectedPackage = BuildConfig.APPLICATION_ID,
+                        installedVersionCode = BuildConfig.VERSION_CODE.toLong(),
+                    )
+                }
+                _state.update {
+                    it.copy(
+                        update = it.update.copy(
+                            downloading = false,
+                            downloadedBytes = file.length(),
+                            totalBytes = file.length(),
+                            downloadedPath = file.absolutePath,
+                            error = null,
+                        ),
+                    )
+                }
+                launchInstaller(file)
+            } catch (exception: UpdateException) {
+                _state.update {
+                    it.copy(
+                        update = it.update.copy(
+                            downloading = false,
+                            error = exception.message ?: "The update could not be downloaded.",
+                        ),
+                    )
+                }
+            } catch (exception: Exception) {
+                _state.update {
+                    it.copy(
+                        update = it.update.copy(
+                            downloading = false,
+                            error = exception.message ?: "The update could not be downloaded.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Retry installing an APK that has already been downloaded and verified. */
+    fun installDownloadedUpdate() {
+        val update = _state.value.update
+        if (update.downloading) return
+        val path = update.downloadedPath ?: return
+        launchInstaller(File(path))
+    }
+
+    /**
+     * Called when the activity resumes. If the user was sent to Android's
+     * "Install unknown apps" screen and has now granted permission, continue
+     * to the package installer automatically. A pending path is consumed once
+     * so cancelling the installer does not relaunch it in a loop.
+     */
+    fun onAppResumed() {
+        val update = _state.value.update
+        val path = update.pendingInstallPath ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !app.packageManager.canRequestPackageInstalls()) {
+            return
+        }
+        _state.update { it.copy(update = it.update.copy(pendingInstallPath = null)) }
+        launchInstaller(File(path))
+    }
+
+    private fun launchInstaller(file: File) {
+        if (!file.exists()) {
+            _state.update {
+                it.copy(update = it.update.copy(error = "The downloaded update file is missing. Download it again."))
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !app.packageManager.canRequestPackageInstalls()) {
+            _state.update {
+                it.copy(
+                    update = it.update.copy(
+                        pendingInstallPath = file.absolutePath,
+                        installMessage = "Allow PowerPOS to install updates, then return here to finish.",
+                        error = null,
+                    ),
+                )
+            }
+            try {
+                val settings = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${app.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                app.startActivity(settings)
+            } catch (exception: Exception) {
+                _state.update {
+                    it.copy(
+                        update = it.update.copy(
+                            pendingInstallPath = null,
+                            installMessage = null,
+                            error = "Allow installs for PowerPOS in Android Settings, then tap Install update.",
+                        ),
+                    )
+                }
+            }
+            return
+        }
+        try {
+            val contentUri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            app.startActivity(intent)
+            _state.update {
+                it.copy(
+                    update = it.update.copy(
+                        pendingInstallPath = null,
+                        installMessage = "Confirm the update in the Android installer.",
+                        error = null,
+                    ),
+                )
+            }
+        } catch (exception: Exception) {
+            _state.update {
+                it.copy(
+                    update = it.update.copy(
+                        pendingInstallPath = null,
+                        installMessage = null,
+                        error = "Could not open the Android installer. Tap Install update to try again.",
+                    ),
+                )
+            }
         }
     }
 

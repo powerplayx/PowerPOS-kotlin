@@ -25,8 +25,10 @@ import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +53,7 @@ import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.PromptPay
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
+import com.powerpos.mobile.ui.components.Pill
 import com.powerpos.mobile.ui.theme.BrandSoft
 import com.powerpos.mobile.ui.theme.EyebrowStyle
 
@@ -171,6 +175,84 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                     "Accepted examples: 0812345678, +66 81 234 5678, a 13-digit national ID or a 15-digit e-wallet ID. The QR is built and scanned offline.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            SettingsCard(
+                icon = Icons.Outlined.SystemUpdate,
+                title = "UPDATES",
+                modifier = Modifier.padding(top = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Installed version", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val available = state.update.available
+                    if (available != null && !state.update.dialogOpen) {
+                        Pill(
+                            if (state.update.downloadedPath != null) "Update ${available.version} downloaded" else "Update ${available.version} available",
+                            background = MaterialTheme.colorScheme.primaryContainer,
+                            foreground = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                SettingSwitch(
+                    title = "Check GitHub at launch",
+                    body = "Looks for the newest published release and offers it when it is newer than this build.",
+                    checked = state.autoUpdateCheck,
+                    enabled = !state.update.checking && !state.update.downloading,
+                    onChange = viewModel::setAutoUpdateCheck,
+                    icon = Icons.Outlined.SystemUpdate,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.update.available != null && !state.update.dialogOpen) {
+                        TextButton(onClick = viewModel::reopenUpdateDialog) {
+                            Text(if (state.update.downloadedPath != null) "Finish update" else "View update")
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(
+                        onClick = { viewModel.checkForUpdates(manual = true) },
+                        enabled = !state.update.checking && !state.update.downloading,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        if (state.update.checking) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Checking…")
+                        } else {
+                            Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Check now")
+                        }
+                    }
+                }
+                if (state.update.error != null && !state.update.dialogOpen) {
+                    Text(
+                        state.update.error,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Text(
+                    "Updates come from GitHub Releases. The APK is downloaded, checked for this app and a newer build, then Android's installer asks you to confirm.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
 
