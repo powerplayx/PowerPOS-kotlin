@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -84,6 +84,9 @@ fun AddOnSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // The whole chooser scrolls so the confirm button stays reachable
+                // on short landscape screens such as the Honor X7.
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 18.dp),
@@ -137,13 +140,11 @@ fun AddOnSheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(options, key = { it.id }) { option ->
+                options.forEach { option ->
                     val isSelected = option.id in selected
                     Surface(
                         shape = RoundedCornerShape(16.dp),

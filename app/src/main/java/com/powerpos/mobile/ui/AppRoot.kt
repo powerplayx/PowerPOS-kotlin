@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bolt
@@ -395,7 +397,15 @@ private fun PosDrawer(state: AppUiState, viewModel: PosViewModel, onClose: () ->
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(modifier = Modifier.padding(10.dp)) {
+            // Keep the account and sign-out controls visible; let the six
+            // navigation items use the remaining height and scroll if needed
+            // (short landscape screens such as the Honor X7).
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(10.dp),
+            ) {
                 entries.forEach { entry ->
                     val pending = entry.section == MainSection.PENDING && state.stats.pendingCount > 0
                     NavigationDrawerItem(
@@ -426,7 +436,6 @@ private fun PosDrawer(state: AppUiState, viewModel: PosViewModel, onClose: () ->
                     )
                 }
             }
-            Spacer(Modifier.weight(1f))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),

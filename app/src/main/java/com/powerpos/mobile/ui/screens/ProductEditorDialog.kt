@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -157,18 +158,25 @@ fun ProductEditorDialog(
 
     Dialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            shadowElevation = 12.dp,
+        Box(
             modifier = Modifier
-                .widthIn(max = 820.dp)
-                .fillMaxWidth(0.97f)
-                .heightIn(max = 830.dp),
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 56.dp),
+            contentAlignment = Alignment.Center,
         ) {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+                shadowElevation = 12.dp,
+                modifier = Modifier
+                    .widthIn(max = 820.dp)
+                    .fillMaxWidth(0.97f)
+                    .heightIn(max = 830.dp),
+            ) {
             Column {
                 Row(
                     modifier = Modifier
@@ -202,7 +210,7 @@ fun ProductEditorDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        .weight(1f)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
                         .padding(top = 10.dp, bottom = 12.dp),
@@ -552,6 +560,7 @@ fun ProductEditorDialog(
                         )
                     }
                 }
+            }
             }
         }
     }

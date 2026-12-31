@@ -3,13 +3,16 @@ package com.powerpos.mobile.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -95,18 +98,28 @@ fun CheckoutDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            shadowElevation = 12.dp,
+        Box(
             modifier = Modifier
-                .widthIn(max = 760.dp)
-                .fillMaxWidth(0.96f)
-                .heightIn(max = 760.dp),
+                .fillMaxSize()
+                .safeDrawingPadding()
+                // Some Honor/HarmonyOS builds report no Dialog navigation-bar
+                // inset even in edge-to-edge mode. Reserve the bar explicitly
+                // so the action footer never sits behind the system buttons.
+                .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 56.dp),
+            contentAlignment = Alignment.Center,
         ) {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+                shadowElevation = 12.dp,
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth(0.96f)
+                    .heightIn(max = 760.dp),
+            ) {
             Column {
                 Row(
                     modifier = Modifier
@@ -134,7 +147,7 @@ fun CheckoutDialog(
                 }
                 Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        .weight(1f)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp),
                 ) {
@@ -340,6 +353,7 @@ fun CheckoutDialog(
                         border = BorderStroke(0.dp, MaterialTheme.colorScheme.primary),
                     ) { Text("Complete sale · ${Money.money(totals.total, currency)}", maxLines = 1) }
                 }
+            }
             }
         }
     }

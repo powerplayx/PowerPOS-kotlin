@@ -3,6 +3,7 @@ package com.powerpos.mobile.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -69,6 +71,7 @@ fun CartPanel(
     onCharge: () -> Unit,
     modifier: Modifier = Modifier,
     onDismissRequest: (() -> Unit)? = null,
+    sheetMode: Boolean = false,
 ) {
     val currency = state.shop?.currencySymbol ?: "฿"
     val totals = state.cartTotals
@@ -79,7 +82,7 @@ fun CartPanel(
     val itemCount = Totals.itemCount(state.cart)
     val canDiscount = state.user?.canDiscount == true
 
-    Column(modifier = modifier) {
+    Column(modifier = if (sheetMode) modifier.verticalScroll(rememberScrollState()) else modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -147,29 +150,55 @@ fun CartPanel(
                 body = "Tap a product to add it. Each add-on combination becomes its own line.",
                 icon = { Icon(Icons.Outlined.ShoppingBag, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                 compact = true,
-                modifier = Modifier.weight(1f),
+                modifier = if (sheetMode) Modifier.fillMaxWidth() else Modifier.weight(1f),
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(state.cart, key = { it.lineId }) { line ->
-                    CartLineCard(
-                        line = line,
-                        state = state,
-                        currency = currency,
-                        onEditAddOns = { onEditAddOns(line) },
-                        onQuantityTap = { quantityLine = line },
-                        onDecrease = {
-                            if (line.qty > 1.0) viewModel.setQuantity(line.lineId, line.qty - 1.0)
-                        },
-                        onIncrease = { viewModel.setQuantity(line.lineId, line.qty + 1.0) },
-                        onRemove = { viewModel.removeLine(line.lineId) },
-                    )
+            if (sheetMode) {
+                // A short landscape sheet has no room for an inner weighted list;
+                // lay the lines out inside the sheet's single scroll container.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.cart.forEach { line ->
+                        CartLineCard(
+                            line = line,
+                            state = state,
+                            currency = currency,
+                            onEditAddOns = { onEditAddOns(line) },
+                            onQuantityTap = { quantityLine = line },
+                            onDecrease = {
+                                if (line.qty > 1.0) viewModel.setQuantity(line.lineId, line.qty - 1.0)
+                            },
+                            onIncrease = { viewModel.setQuantity(line.lineId, line.qty + 1.0) },
+                            onRemove = { viewModel.removeLine(line.lineId) },
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(state.cart, key = { it.lineId }) { line ->
+                        CartLineCard(
+                            line = line,
+                            state = state,
+                            currency = currency,
+                            onEditAddOns = { onEditAddOns(line) },
+                            onQuantityTap = { quantityLine = line },
+                            onDecrease = {
+                                if (line.qty > 1.0) viewModel.setQuantity(line.lineId, line.qty - 1.0)
+                            },
+                            onIncrease = { viewModel.setQuantity(line.lineId, line.qty + 1.0) },
+                            onRemove = { viewModel.removeLine(line.lineId) },
+                        )
+                    }
                 }
             }
         }

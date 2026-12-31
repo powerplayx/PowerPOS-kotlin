@@ -2,17 +2,17 @@
 
 A native Android, offline-first point-of-sale app rewritten in **Kotlin + Jetpack Compose**, with product **add-on items** modelled on [PowerPOS-online](../PowerPOS-online)'s product-options feature.
 
-This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the test tablet; this app installs beside it as `com.powerpos.mobile.kotlin`.
+This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the Honor X7 test device; this app installs beside it as `com.powerpos.mobile.kotlin`.
 
 **Version:** 2.0.0 (versionCode 20000)  
 **APK:** [PowerPOS-kotlin-2.0.0-debug.apk](dist/PowerPOS-kotlin-2.0.0-debug.apk)  
-**SHA-256:** `1AB871B08ADA16D6FC62ED2DB6C383BEFC9285AF38C4C36253ED28140409EC1B`
+**SHA-256:** `570BE06E18B0E26310173213819AB19C9AFCE266C8129CF74EE1FB3ACB39C0F2`
 
 The APK is built and signed with the local debug key. Replace it with a private release keystore before store distribution.
 
 ## Screenshots
 
-Captured on the mi5tablet (Xiaomi Pad 5, `21051182G` / `nabu`, Android 13).
+Captured on the required test target: **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15). See [AGENTS.md](AGENTS.md) for the project testing rule.
 
 | Register and fixed cart | Add-on chooser | Receipt with add-ons |
 |---|---|---|
@@ -35,6 +35,7 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 ## What it does
 
 - **Sign in and roles** — PBKDF2-style stretched SHA-256 password hashes in the same `pbkdf2$iterations$salt$hash` format as the Java app. Administrators run the shop; Managers can edit products, add-ons and categories and apply discounts; Cashiers get the register, held bills, sales, reports and a read-only catalogue. Shop settings are Administrator-only in this build.
+- **Responsive layouts** — on short landscape screens such as the Honor X7 (533 dp tall) the register uses the full-width grid plus a bottom cart bar and scrollable cart sheet; the fixed side cart is used only when both width and height have room. Login switches to a side-by-side brand/card layout, and dialogs reserve room for the system navigation bar so action buttons stay visible.
 - **Register** — responsive product grid with photos, category chips, search, manual barcode lookup, stock badges and a clear add-on count on every applicable product.
 - **Add-ons** — products with options open a “Choose add-ons” sheet. Tick any combination; the unit price updates immediately. Options stack on the selected Price 1/2/3 tier. Free options show as “Free”.
 - **Cart** — add-ons appear under each line with their extra price. A product with a different add-on combination is a separate line; re-adding the same combination increases that line. Tap **Add-ons** on a line to edit it, or tap the quantity to type an exact amount.
@@ -129,7 +130,7 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 - `ReceiptFormatterTest` — add-on names/prices and totals in receipts, paper preference fallback.
 - `RepositoryIntegrationTest` — real SQLite via Robolectric: demo seed and login, add-on snapshots through hold/resume, deactivation of removed options, stale-option checkout rejection, live price refresh, stock aggregation, sale snapshots, receipts, reports, CSV, product/option CRUD and category reassignment.
 
-The final 2.0.0 build was also installed and exercised on the mi5tablet: sign in, seeded photo catalogue, add-on chooser, cart with an add-on variant, hold with note, pending list, resume, checkout, receipt, print preview, product editor add-on rows and the category manager. No crashes were logged.
+The final 2.0.0 build was installed and exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) in its short landscape viewport: side-by-side login, seeded photo catalogue, scrollable add-on chooser, bottom cart bar and scrollable cart sheet, hold with note, pending list, resume, checkout with visible footer, receipt, Android print preview, product editor add-on rows, category manager and drawer sign-out. The responsive fixes for this device are covered by that device pass; no crashes were logged.
 
 ## Data
 

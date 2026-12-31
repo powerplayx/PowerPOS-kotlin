@@ -106,7 +106,10 @@ fun RegisterScreen(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val wide = maxWidth >= 700.dp
+        // The side cart needs vertical room for its summary and action buttons.
+        // Short landscape screens (Honor X7) keep the product grid full width
+        // and use the cart bottom bar/sheet instead.
+        val wide = maxWidth >= 700.dp && maxHeight >= 600.dp
         val cartWidth = if (maxWidth >= 1000.dp) 400.dp else 344.dp
         if (wide) {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -181,6 +184,7 @@ fun RegisterScreen(
                     showCheckout = true
                 },
                 onDismissRequest = { showCart = false },
+                sheetMode = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.92f),
