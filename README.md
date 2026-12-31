@@ -16,7 +16,7 @@ The APK is built and signed with the local debug key. Replace it with a private 
 
 ## Screenshots
 
-Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of the two designated test devices. The other is the **Xiaomi Mi 10T Pro** (`mi10tpro`, model `M2007J3SG`, Android 12); see [AGENTS.md](AGENTS.md) for the testing rules.
+Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of the three designated test devices. The others are the **Xiaomi Mi 10T Pro** (`mi10tpro`, model `M2007J3SG`, Android 12) and the **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13); see [AGENTS.md](AGENTS.md) for the testing rules.
 
 | Register and fixed cart | Add-on chooser | Receipt with add-ons |
 |---|---|---|
@@ -149,7 +149,7 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 
 ## Tests
 
-Designated test devices are the **Honor X7** and the **Xiaomi Mi 10T Pro** (`mi10tpro`), as recorded in [AGENTS.md](AGENTS.md). The recorded device pass below was performed on the Honor X7.
+Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tpro`), and the **Xiaomi Pad 5** (`mi5tablet`), as recorded in [AGENTS.md](AGENTS.md). The recorded device pass below was performed on the Honor X7.
 
 `testDebugUnitTest` runs 30 tests:
 
@@ -162,6 +162,8 @@ Designated test devices are the **Honor X7** and the **Xiaomi Mi 10T Pro** (`mi1
 The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) from an installed 2.0.99 build: automatic discovery of the GitHub release, update dialog, HTTPS download, package/version verification, the Android “Install unknown apps” permission screen, return to the app, package-installer confirmation, and a successful in-place upgrade to 2.1.0 (versionCode 20100). The same Honor X7 pass covered its short landscape register, login, add-ons, cart, hold/resume, checkout, receipt, print preview, product editor, category manager, settings and drawer sign-out. No crashes were logged.
 
 The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) is paired and connected for testing, and its test-device identity is recorded in [AGENTS.md](AGENTS.md). Its 2.1.0 device pass is still pending: MIUI on this unit rejects ADB APK installs with `INSTALL_FAILED_USER_RESTRICTED` and rejects shell input with `INJECT_EVENTS`, so the APK could not yet be installed and driven through the update flow there. A reboot or a fresh debugging authorization may be required on the device.
+
+The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was added as a designated test device on 2027-01-01. Its installed PowerPOS Kotlin build is still 2.0.0, so its 2.1.0 device pass is pending.
 
 ## Data
 

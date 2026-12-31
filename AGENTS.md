@@ -2,17 +2,18 @@
 
 ## Designated test devices
 
-Test PowerPOS Kotlin on both designated devices:
+Test PowerPOS Kotlin on all three designated devices:
 
 - **Honor X7** — Honor Pad X7, model `JMS-L09`, Android 15.
 - **Xiaomi Mi 10T Pro** — referred to as `mi10tpro`, model `M2007J3SG` (codename `apollo`), Android 12 / API 31.
+- **Xiaomi Pad 5** — referred to as `mi5tablet`, model `21051182G` (codename `nabu`), Android 13 / API 33.
 
-Do not substitute the mi5tablet, an emulator, or any other phone.
+Do not substitute an emulator or any other device.
 
 ## For every update or rebuild
 
-- After every app update or rebuild, install the new build and test it on both designated devices before reporting it complete.
-- Check `adb devices -l` before testing. Confirm each device's identity with `adb shell getprop ro.product.model`. If either designated device is missing, stop and ask for it to be connected or paired, and report clearly which device still needs testing.
+- After every app update or rebuild, install the new build and test it on all three designated devices before reporting it complete.
+- Check `adb devices -l` before testing. Confirm each device's identity with `adb shell getprop ro.product.model`. If any designated device is missing, stop and ask for it to be connected or paired, and report clearly which device still needs testing.
 - When more than one device is attached, pass the specific device serial (USB) or `host:port` (wireless) explicitly to every `adb` command with `-s <serial>`.
 - Install updates in place without wiping existing app data. Prefer an in-place update and avoid uninstalling the app unless the user explicitly asks.
 - After installing, launch the app and verify the changed screens and flows on the device(s) before reporting the work complete.
