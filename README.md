@@ -8,6 +8,8 @@ This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/
 **APK:** [PowerPOS-kotlin-2.1.0-debug.apk](dist/PowerPOS-kotlin-2.1.0-debug.apk)<br>
 **SHA-256:** `1636898514EA4CCD3C38B001E4C39CE5A65126F7F56FCC9FC29309DA20BD61A6`
 
+**GitHub release:** [PowerPOS Kotlin 2.1.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.1.0)
+
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
 
 The APK is built and signed with the local debug key. Replace it with a private release keystore before store distribution. The in-app updater only installs APKs signed with the same key and carrying a higher versionCode.
@@ -23,6 +25,10 @@ Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of
 | Product and add-on editor | Checkout | Held bills |
 |---|---|---|
 | ![Add-on rows in the product editor](docs/screenshots/product-add-ons.png) | ![Take payment sheet](docs/screenshots/checkout.png) | ![Pending bill with add-on snapshot](docs/screenshots/pending.png) |
+
+| Updates settings |
+|---|
+| ![Shop settings Updates card showing the installed version and latest check](docs/screenshots/updates.png) |
 
 ## Demo accounts
 
