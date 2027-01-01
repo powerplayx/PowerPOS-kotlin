@@ -30,6 +30,7 @@ import com.powerpos.mobile.domain.ProductCode
 import com.powerpos.mobile.domain.PendingBill
 import com.powerpos.mobile.domain.PendingItem
 import com.powerpos.mobile.domain.Product
+import com.powerpos.mobile.domain.ProductBackupName
 import com.powerpos.mobile.domain.ProductDeleteResult
 import com.powerpos.mobile.domain.ProductOption
 import com.powerpos.mobile.domain.PriceTier
@@ -69,7 +70,10 @@ class PosRepository(
 ) {
     private val appContext = context.applicationContext
     private val helper = DbHelper(appContext)
-    private val imageBackup = ImageBackup(imageBackupStore)
+    private val imageBackup = ImageBackup(
+        imageBackupStore,
+        File(appContext.filesDir, "image-backup-manifest.tsv"),
+    )
     private val db: SQLiteDatabase get() = helper.writableDatabase
 
     // ------------------------------------------------------------- bootstrap ---
@@ -105,6 +109,7 @@ class PosRepository(
             seedMenu(shop)
         }
         seedDemoAddOns(shop.id)
+        refreshImageBackup()
     }
 
     private fun createShop(code: String, name: String, address: String): Long {
@@ -376,11 +381,11 @@ class PosRepository(
                 imagesKeptShared++
             } else if (file.delete()) {
                 imagesDeleted++
-                imageBackup.removeProduct(file.name)
             } else {
                 imagesKeptShared++
             }
         }
+        refreshImageBackup()
         return CategoryDeleteResult(
             productsDeleted = productsDeleted,
             imagesDeleted = imagesDeleted,
@@ -527,7 +532,9 @@ class PosRepository(
         } finally {
             db.endTransaction()
         }
-        return getProduct(savedId) ?: throw IllegalStateException("The product could not be saved.")
+        val saved = getProduct(savedId) ?: throw IllegalStateException("The product could not be saved.")
+        refreshImageBackup()
+        return saved
     }
 
     fun deleteProducts(shopId: Long, productIds: List<Long>): ProductDeleteResult {
@@ -564,7 +571,6 @@ class PosRepository(
                         if (references == 0L) {
                             if (file.delete()) {
                                 imagesDeleted++
-                                imageBackup.removeProduct(file.name)
                             } else {
                                 imagesKept++
                             }
@@ -579,6 +585,7 @@ class PosRepository(
             db.endTransaction()
         }
         if (deleted == 0) throw IllegalArgumentException("No matching products were found.")
+        refreshImageBackup()
         return result.copy(productsDeleted = deleted, imagesDeleted = imagesDeleted, imagesKeptShared = imagesKept)
     }
 
@@ -595,7 +602,6 @@ class PosRepository(
             "-" + System.currentTimeMillis() + ".jpg"
         val target = File(dir, safeName)
         target.outputStream().use { it.write(bytes) }
-        imageBackup.backupProduct(target)
         return target
     }
 
@@ -709,6 +715,7 @@ class PosRepository(
             autoBarcodes += auto
         }
 
+        refreshImageBackup()
         return FolderImportReport(
             folders = reports,
             imported = importedTotal,
@@ -881,18 +888,33 @@ class PosRepository(
         val references = scalarLong(
             "SELECT COUNT(*) FROM products WHERE image_path = '${path.replace("'", "''")}' AND active = 1",
         )
-        if (references == 0L && file.delete()) imageBackup.removeProduct(file.name)
+        if (references == 0L) file.delete()
     }
 
     /**
-     * Copies app-private product photos and the shop logo into Download/PowerPOS
-     * so the folder can be zipped as a user-side backup. Existing shared files
-     * are left alone; only missing ones are written.
+     * Reconciles the shared Download/PowerPOS folder with current product data.
+     * Product photos use the folder-import name
+     * `barcode_description_qty_unit_price1_price2_price3.jpg`; the logo stays
+     * `shoplogo.png`.
      */
     fun syncImagesToBackup(): ImageBackupSyncResult {
         val logo = getShop()?.imagePath?.let { ShopLogo.file(appContext, it) }
-        val copied = imageBackup.syncMissing(File(appContext.filesDir, "products"), logo)
+        val copied = imageBackup.sync(imageBackupProducts(), logo)
         return ImageBackupSyncResult(copied = copied, available = imageBackup.available)
+    }
+
+    private fun imageBackupProducts(): List<ImageBackupProduct> {
+        val shop = getShop() ?: return emptyList()
+        return getProducts(shop.id).mapNotNull { product ->
+            if (product.imagePath.isBlank()) return@mapNotNull null
+            val file = File(product.imagePath)
+            if (!isProductImageFile(file)) return@mapNotNull null
+            ImageBackupProduct(ProductBackupName.forProduct(product), file)
+        }
+    }
+
+    private fun refreshImageBackup() {
+        runCatching { syncImagesToBackup() }
     }
 
     private fun syncLogoBackup() {
@@ -1295,6 +1317,7 @@ class PosRepository(
         } finally {
             db.endTransaction()
         }
+        refreshImageBackup()
         val cashier = getUser(userId)
         return SaleRecord(
             id = saleId,
@@ -1703,7 +1726,6 @@ class PosRepository(
         val safeName = ImageParser.slugify(parsed.description) + "-" + ImageParser.slugify(parsed.barcode) + ".jpg"
         val target = File(dir, safeName)
         target.outputStream().use { output -> input.copyTo(output) }
-        imageBackup.backupProduct(target)
         var existing = db.rawQuery(
             "SELECT id FROM products WHERE shop_id = ? AND barcode = ? AND description = ? LIMIT 1",
             arrayOf(shop.id.toString(), parsed.barcode, parsed.description),
@@ -1768,6 +1790,7 @@ class PosRepository(
         }
         db.update("products", values, "id = ?", arrayOf(productId.toString()))
         addMovement(shopId, productId, userId, "adjustment", next - product.qty, next, product.barcode, note, now())
+        refreshImageBackup()
     }
 
     // ------------------------------------------------------------ low-level helpers ---

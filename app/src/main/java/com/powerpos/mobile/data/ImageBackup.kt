@@ -5,11 +5,17 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** Shared-storage operations used for the user-accessible image backup folder. */
@@ -25,6 +31,12 @@ data class ImageBackupSyncResult(
     val available: Boolean,
 )
 
+/** One product photo to mirror; [displayName] is its current import-style name. */
+data class ImageBackupProduct(
+    val displayName: String,
+    val file: File,
+)
+
 fun defaultImageBackupStore(context: Context): ImageBackupStore =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         MediaStoreImageBackupStore(context.applicationContext)
@@ -34,27 +46,26 @@ fun defaultImageBackupStore(context: Context): ImageBackupStore =
 
 /**
  * Mirrors the working app-private images into Download/PowerPOS using
- * MediaStore on Android 10+. The private files remain the app's source of
- * truth; the shared copies are what a user can zip for backup.
+ * MediaStore on Android 10+. Product photos are stored as JPEG files named
+ * `barcode_description_qty_unit_price1_price2_price3.jpg` from the product's
+ * current details, so the folder uses the same shape as the folder importer.
+ * Private files remain the source of truth. A small app-private manifest tracks
+ * source file signatures so unchanged photos are not copied again, while
+ * renamed/stale mirrors are updated or removed.
  */
-class ImageBackup(private val store: ImageBackupStore) {
+class ImageBackup(
+    private val store: ImageBackupStore,
+    private val manifestFile: File? = null,
+    private val imageBytes: (File) -> ByteArray? = { ImageBackupImages.jpegBytes(it) },
+) {
     val available: Boolean get() = store.available
 
     @Synchronized
-    fun backupProduct(file: File) {
-        if (!file.isFile || !isImageName(file.name)) return
-        upsert(file.name, mimeType(file.name), file)
-    }
-
-    @Synchronized
-    fun removeProduct(fileName: String) {
-        if (fileName.isNotBlank()) store.delete(fileName)
-    }
-
-    @Synchronized
     fun backupLogo(file: File?) {
+        if (!store.available) return
         if (file != null && file.isFile) {
-            upsert(LOGO_NAME, "image/png", file)
+            val bytes = runCatching { file.readBytes() }.getOrNull() ?: return
+            store.upsert(LOGO_NAME, "image/png", bytes)
         } else {
             store.delete(LOGO_NAME)
         }
@@ -62,55 +73,153 @@ class ImageBackup(private val store: ImageBackupStore) {
 
     @Synchronized
     fun removeLogo() {
-        store.delete(LOGO_NAME)
+        if (store.available) store.delete(LOGO_NAME)
     }
 
     /**
-     * Copies private images that are missing from the shared folder. Returns
-     * how many new files were written, or zero when the folder is unavailable.
+     * Reconciles the shared product photos and logo with the current product
+     * data. Returns how many new/changed files were written (the logo counts
+     * only when it was missing). Stale managed product images are removed.
      */
     @Synchronized
-    fun syncMissing(productDirectory: File, logoFile: File?): Int {
+    fun sync(products: List<ImageBackupProduct>, logoFile: File?): Int {
         if (!store.available) return 0
+        val manifest = loadManifest()
         val existing = store.names()
+        val nextManifest = linkedMapOf<String, String>()
+        val desired = linkedSetOf<String>()
         var copied = 0
-        if (productDirectory.isDirectory) {
-            productDirectory.listFiles()?.forEach { file ->
-                if (file.isFile && isImageName(file.name) && file.name !in existing) {
-                    if (upsert(file.name, mimeType(file.name), file)) copied++
-                }
+
+        for ((displayName, source) in uniqueProducts(products)) {
+            if (displayName.isBlank() || displayName == LOGO_NAME) continue
+            desired += displayName
+            if (!source.isFile) continue
+            val signature = signature(source)
+            if (displayName in existing && manifest[displayName] == signature) {
+                nextManifest[displayName] = signature
+                continue
+            }
+            val bytes = imageBytes(source)
+            if (bytes != null && store.upsert(displayName, "image/jpeg", bytes)) {
+                copied++
+                nextManifest[displayName] = signature
             }
         }
+
+        val keep = desired + LOGO_NAME
+        for (name in existing) {
+            if (name in keep) continue
+            if (isManagedProductImage(name)) store.delete(name)
+        }
+
         val logo = logoFile?.takeIf { it.isFile }
         if (logo != null) {
             val wasMissing = LOGO_NAME !in existing
-            val saved = upsert(LOGO_NAME, "image/png", logo)
-            if (saved && wasMissing) copied++
+            val bytes = runCatching { logo.readBytes() }.getOrNull()
+            if (bytes != null && store.upsert(LOGO_NAME, "image/png", bytes)) {
+                if (wasMissing) copied++
+            }
         } else {
             store.delete(LOGO_NAME)
         }
+
+        saveManifest(nextManifest)
         return copied
     }
 
-    private fun upsert(displayName: String, mimeType: String, file: File): Boolean {
-        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return false
-        return store.upsert(displayName, mimeType, bytes)
+    private fun uniqueProducts(products: List<ImageBackupProduct>): Map<String, File> {
+        val result = linkedMapOf<String, File>()
+        for (product in products) {
+            if (product.displayName !in result) result[product.displayName] = product.file
+        }
+        return result
     }
 
-    private fun isImageName(name: String): Boolean =
+    private fun isManagedProductImage(name: String): Boolean =
         name.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
 
-    private fun mimeType(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
-        "png" -> "image/png"
-        "webp" -> "image/webp"
-        else -> "image/jpeg"
+    private fun signature(file: File): String =
+        "${file.absolutePath}\t${file.length()}\t${file.lastModified()}"
+
+    private fun loadManifest(): Map<String, String> {
+        val file = manifestFile ?: return emptyMap()
+        if (!file.isFile) return emptyMap()
+        val result = linkedMapOf<String, String>()
+        runCatching {
+            file.forEachLine { line ->
+                val split = line.indexOf('\t')
+                if (split <= 0) return@forEachLine
+                val name = line.substring(0, split)
+                val signature = line.substring(split + 1)
+                if (name.isNotBlank() && signature.isNotBlank()) result[name] = signature
+            }
+        }
+        return result
+    }
+
+    private fun saveManifest(manifest: Map<String, String>) {
+        val file = manifestFile ?: return
+        runCatching {
+            val parent = file.parentFile ?: return@runCatching
+            if (!parent.exists() && !parent.mkdirs()) return@runCatching
+            val text = manifest.entries.joinToString("\n") { "${it.key}\t${it.value}" } +
+                if (manifest.isEmpty()) "" else "\n"
+            val temp = File(parent, file.name + ".tmp")
+            temp.writeText(text)
+            if (!temp.renameTo(file)) {
+                file.writeText(text)
+                temp.delete()
+            }
+        }
     }
 
     companion object {
         const val FOLDER_NAME = "PowerPOS"
         const val LOGO_NAME = "shoplogo.png"
-        private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+        val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
     }
+}
+
+/** Converts a working product image to JPEG bytes for the shared folder. */
+internal object ImageBackupImages {
+    private const val JPEG_QUALITY = 90
+
+    fun jpegBytes(file: File): ByteArray? {
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        if (isJpeg(bytes)) return bytes
+        val decoded = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+            ?: return null
+        return runCatching {
+            val flattened = if (decoded.hasAlpha()) {
+                Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888).also { target ->
+                    Canvas(target).apply {
+                        drawColor(Color.WHITE)
+                        drawBitmap(decoded, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+                    }
+                }
+            } else {
+                decoded
+            }
+            try {
+                val output = ByteArrayOutputStream()
+                if (flattened.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) {
+                    output.toByteArray()
+                } else {
+                    null
+                }
+            } finally {
+                if (flattened !== decoded) flattened.recycle()
+            }
+        }.getOrNull().also {
+            decoded.recycle()
+        }
+    }
+
+    private fun isJpeg(bytes: ByteArray): Boolean =
+        bytes.size >= 3 &&
+            bytes[0] == 0xFF.toByte() &&
+            bytes[1] == 0xD8.toByte() &&
+            bytes[2] == 0xFF.toByte()
 }
 
 /**
