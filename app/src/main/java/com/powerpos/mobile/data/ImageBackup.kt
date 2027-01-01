@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import com.powerpos.mobile.domain.BackupFolderName
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 
 /**
  * Shared-storage operations used for the user-accessible image backup folder.
@@ -29,6 +30,9 @@ interface ImageBackupStore {
     val available: Boolean
     fun names(): Set<String>
     fun upsert(displayName: String, mimeType: String, bytes: ByteArray): Boolean
+    /** Streams a larger file, such as the full backup ZIP, without loading it into memory. */
+    fun upsertFile(displayName: String, mimeType: String, source: File): Boolean =
+        runCatching { source.isFile && upsert(displayName, mimeType, source.readBytes()) }.getOrDefault(false)
     fun delete(displayName: String): Int
 }
 
@@ -72,6 +76,10 @@ class ImageBackup(
 ) {
     val available: Boolean get() = store.available
 
+    /** Lists the root-relative names currently present in the shared backup folder. */
+    @Synchronized
+    fun names(): Set<String> = store.names()
+
     @Synchronized
     fun backupLogo(file: File?) {
         if (!store.available) return
@@ -93,6 +101,16 @@ class ImageBackup(
     fun backupSettings(json: String) {
         if (!store.available) return
         store.upsert(SETTINGS_NAME, "application/json", json.toByteArray(Charsets.UTF_8))
+    }
+
+    /**
+     * Saves the full backup ZIP at the shared root. The image sync only deletes
+     * managed image extensions, so existing ZIP backups are left alone.
+     */
+    @Synchronized
+    fun saveBackupZip(fileName: String, source: File): Boolean {
+        if (!store.available || !source.isFile) return false
+        return store.upsertFile(fileName, "application/zip", source)
     }
 
     /**
@@ -288,12 +306,27 @@ class MediaStoreImageBackupStore(context: Context) : ImageBackupStore {
     }
 
     override fun upsert(relativeName: String, mimeType: String, bytes: ByteArray): Boolean {
+        return write(relativeName, mimeType) { output -> output.write(bytes) }
+    }
+
+    override fun upsertFile(relativeName: String, mimeType: String, source: File): Boolean {
+        if (!source.isFile) return false
+        return write(relativeName, mimeType) { output ->
+            source.inputStream().use { input -> input.copyTo(output) }
+        }
+    }
+
+    private fun write(
+        relativeName: String,
+        mimeType: String,
+        body: (OutputStream) -> Unit,
+    ): Boolean {
         val collection = collection ?: return false
         val target = target(relativeName) ?: return false
         return runCatching {
             val existing = matchingUris(target).firstOrNull()
             if (existing != null) {
-                resolver.openOutputStream(existing, "wt")?.use { it.write(bytes) } ?: return@runCatching false
+                resolver.openOutputStream(existing, "wt")?.use(body) ?: return@runCatching false
                 true
             } else {
                 val values = ContentValues().apply {
@@ -304,8 +337,8 @@ class MediaStoreImageBackupStore(context: Context) : ImageBackupStore {
                 }
                 val uri = resolver.insert(collection, values) ?: return@runCatching false
                 try {
-                    resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                        ?: error("The shared image could not be opened.")
+                    resolver.openOutputStream(uri)?.use(body)
+                        ?: error("The shared file could not be opened.")
                     val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                     resolver.update(uri, done, null, null)
                     true
@@ -424,6 +457,19 @@ class LegacyImageBackupStore(context: Context) : ImageBackupStore {
             val parent = target.parentFile
             if (parent != null && !parent.isDirectory && !parent.mkdirs()) return@runCatching false
             target.writeBytes(bytes)
+            true
+        }.getOrDefault(false)
+    }
+
+    override fun upsertFile(relativeName: String, mimeType: String, source: File): Boolean {
+        if (!available || !source.isFile) return false
+        val target = resolve(relativeName) ?: return false
+        return runCatching {
+            val parent = target.parentFile
+            if (parent != null && !parent.isDirectory && !parent.mkdirs()) return@runCatching false
+            source.inputStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
             true
         }.getOrDefault(false)
     }

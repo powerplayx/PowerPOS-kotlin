@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Base64
+import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Category
@@ -916,6 +917,144 @@ class PosRepository(
         val result = syncProductImages()
         syncSettingsBackup()
         return result
+    }
+
+    /**
+     * Creates the full local backup: a consistent SQLite snapshot, the shop
+     * settings JSON, every product photo referenced by the catalogue (including
+     * inactive products), the shop logo and a manifest. The archive is written
+     * to app-private cache for sharing and copied to Download/PowerPOS when the
+     * shared backup folder is available. Restoring from a ZIP is not implemented.
+     */
+    @Synchronized
+    fun createBackupZip(): BackupZipResult {
+        val shop = getShop() ?: throw IllegalStateException("The shop was not found.")
+        val created = Date()
+        val directory = File(appContext.cacheDir, "backups")
+        if (!directory.isDirectory && !directory.mkdirs()) {
+            throw IllegalStateException("The backup folder could not be created.")
+        }
+        val fileName = uniqueBackupFileName(created, directory)
+        val output = File(directory, fileName)
+        val temporary = File(directory, ".$fileName.tmp")
+        val snapshot = File(directory, ".snapshot-${UUID.randomUUID()}.db")
+        try {
+            snapshotDatabase(snapshot)
+            val images = backupProductImages()
+            val logoFile = ShopLogo.file(appContext, shop.imagePath)
+            val logo = logoFile?.let { BackupZipAsset(BackupZip.SHOP_PREFIX + it.name, it) }
+            val settings = ShopSettingsBackup.json(shop)
+            val manifest = BackupZip.manifestJson(
+                createdAt = created,
+                appVersion = BuildConfig.VERSION_NAME,
+                appVersionCode = BuildConfig.VERSION_CODE,
+                schemaVersion = DB_VERSION,
+                shopCode = shop.code,
+                shopName = shop.name,
+                products = scalarLong("SELECT COUNT(*) FROM products").toInt(),
+                categories = scalarLong("SELECT COUNT(*) FROM categories").toInt(),
+                sales = scalarLong("SELECT COUNT(*) FROM sales").toInt(),
+                users = countUsers(),
+                productImages = images.size,
+                logoEntry = logo?.entryName,
+            )
+            BackupZip.write(
+                output = temporary,
+                database = snapshot,
+                settingsJson = settings,
+                manifestJson = manifest,
+                productImages = images,
+                logo = logo,
+            )
+            if (output.exists()) output.delete()
+            if (!temporary.renameTo(output)) temporary.copyTo(output, overwrite = true)
+            val saved = runCatching { imageBackup.saveBackupZip(fileName, output) }.getOrDefault(false)
+            // The cache only needs to keep the latest shareable archive.
+            runCatching {
+                directory.listFiles()?.forEach { file ->
+                    if (file != output &&
+                        file.name.startsWith(BackupZip.FILE_PREFIX) &&
+                        file.name.endsWith(".zip")
+                    ) {
+                        file.delete()
+                    }
+                }
+            }
+            return BackupZipResult(
+                file = output,
+                fileName = fileName,
+                sizeBytes = output.length(),
+                savedToBackupFolder = saved,
+                productImages = images.size,
+                logoIncluded = logo != null,
+                schemaVersion = DB_VERSION,
+            )
+        } catch (exception: Exception) {
+            output.delete()
+            throw exception
+        } finally {
+            snapshot.delete()
+            temporary.delete()
+        }
+    }
+
+    private fun uniqueBackupFileName(created: Date, directory: File): String {
+        val base = BackupZip.fileName(created).removeSuffix(".zip")
+        val existing = runCatching { imageBackup.names() }.getOrDefault(emptySet())
+        var sequence = 1
+        while (true) {
+            val candidate = if (sequence == 1) "$base.zip" else "$base-$sequence.zip"
+            if (candidate !in existing && !File(directory, candidate).exists()) return candidate
+            sequence++
+        }
+    }
+
+    /**
+     * A consistent database copy. Android 11+ (SQLite 3.27+) uses VACUUM INTO;
+     * older releases copy the main file while a write transaction excludes
+     * other database work.
+     */
+    private fun snapshotDatabase(target: File) {
+        if (target.exists()) target.delete()
+        val database = db
+        val vacuum = runCatching { database.execSQL("VACUUM INTO ?", arrayOf(target.absolutePath)) }
+        if (vacuum.isSuccess && target.isFile && target.length() > 0L) return
+        target.delete()
+        runCatching { database.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() } }
+        database.beginTransaction()
+        try {
+            val source = File(database.path ?: throw IllegalStateException("The database file is unavailable."))
+            source.inputStream().buffered().use { input ->
+                target.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+        } finally {
+            database.endTransaction()
+        }
+        if (!target.isFile || target.length() == 0L) {
+            throw IllegalStateException("The database snapshot could not be created.")
+        }
+    }
+
+    private fun backupProductImages(): List<BackupZipAsset> {
+        val root = runCatching { File(appContext.filesDir, "products").canonicalFile }.getOrNull()
+            ?: return emptyList()
+        val assets = sortedMapOf<String, BackupZipAsset>()
+        db.rawQuery(
+            "SELECT DISTINCT image_path FROM products WHERE image_path <> '' ORDER BY image_path",
+            null,
+        ).use { cursor ->
+            val column = cursor.getColumnIndexOrThrow("image_path")
+            while (cursor.moveToNext()) {
+                val path = cursor.getString(column) ?: continue
+                val file = runCatching { File(path).canonicalFile }.getOrNull() ?: continue
+                if (!file.isFile || !file.path.startsWith(root.path + File.separator)) continue
+                val relative = runCatching { file.relativeTo(root).invariantSeparatorsPath }.getOrNull()
+                if (relative.isNullOrBlank()) continue
+                val entryName = BackupZip.PRODUCTS_PREFIX + relative
+                if (entryName !in assets) assets[entryName] = BackupZipAsset(entryName, file)
+            }
+        }
+        return assets.values.toList()
     }
 
     private fun syncProductImages(): ImageBackupSyncResult {

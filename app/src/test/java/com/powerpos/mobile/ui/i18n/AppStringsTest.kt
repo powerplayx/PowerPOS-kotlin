@@ -207,6 +207,30 @@ class AppStringsTest {
     }
 
     @Test
+    fun thaiTranslatesZipBackupLabelsAndMessages() {
+        assertEquals("สำรองข้อมูล ZIP", thai.t("ZIP BACKUP"))
+        assertEquals("สำรองข้อมูลเป็น ZIP", thai.t("Back up to ZIP"))
+        assertEquals("กำลังสร้าง ZIP…", thai.t("Creating ZIP…"))
+        assertEquals(
+            "สร้างไฟล์ ZIP หนึ่งไฟล์ใน Download/PowerPOS ประกอบด้วยฐานข้อมูล (การขาย สินค้า สต็อก บิลที่พักไว้ ผู้ใช้ และการตั้งค่า) รูปสินค้าทั้งหมด โลโก้ร้าน และ shopsetting.json โปรดเก็บเป็นความลับ ไฟล์ไม่ได้เข้ารหัส",
+            thai.t("Creates one ZIP file in Download/PowerPOS with the database (sales, products, stock, held bills, users and settings), every product photo, the shop logo and shopsetting.json. Keep it private; the file is not encrypted."),
+        )
+        assertEquals("แชร์ ZIP", thai.t("Share ZIP"))
+        assertEquals("ไม่สามารถสร้างไฟล์สำรอง ZIP ได้", thai.t("The backup ZIP could not be created."))
+        assertEquals("ไม่มีแอปสำหรับแชร์ไฟล์สำรอง", thai.t("No app is available to share the backup."))
+        assertEquals(
+            "สร้างไฟล์สำรอง ZIP แล้ว แต่ Download/PowerPOS ไม่พร้อมใช้งานบนอุปกรณ์นี้",
+            thai.t("Backup ZIP created, but Download/PowerPOS is unavailable on this device."),
+        )
+        assertEquals(
+            "สำรองข้อมูล ZIP ไปยัง Download/PowerPOS แล้ว · 24.1 MB",
+            thai.t("Backup ZIP saved to Download/PowerPOS · 24.1 MB."),
+        )
+        assertEquals("24.1 MB · 503 รูปภาพ", thai.t("24.1 MB · 503 photos"))
+        assertEquals("24.1 MB · 1 รูปภาพ", thai.t("24.1 MB · 1 photo"))
+    }
+
+    @Test
     fun thaiTranslatesEmailReceiptLabelsAndMessages() {
         assertEquals("อีเมล PDF", thai.t("Email PDF"))
         assertEquals("กำลังเตรียม…", thai.t("Preparing…"))

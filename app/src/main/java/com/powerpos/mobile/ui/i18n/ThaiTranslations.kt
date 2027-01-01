@@ -355,6 +355,14 @@ internal object ThaiTranslations {
         "Allow storage access to save images in Download/PowerPOS." to "อนุญาตให้เข้าถึงพื้นที่จัดเก็บเพื่อบันทึกรูปภาพใน Download/PowerPOS",
         "All images are already in Download/PowerPOS." to "มีรูปภาพทั้งหมดใน Download/PowerPOS แล้ว",
         "The images could not be backed up." to "ไม่สามารถสำรองรูปภาพได้",
+        "ZIP BACKUP" to "สำรองข้อมูล ZIP",
+        "Creates one ZIP file in Download/PowerPOS with the database (sales, products, stock, held bills, users and settings), every product photo, the shop logo and shopsetting.json. Keep it private; the file is not encrypted." to "สร้างไฟล์ ZIP หนึ่งไฟล์ใน Download/PowerPOS ประกอบด้วยฐานข้อมูล (การขาย สินค้า สต็อก บิลที่พักไว้ ผู้ใช้ และการตั้งค่า) รูปสินค้าทั้งหมด โลโก้ร้าน และ shopsetting.json โปรดเก็บเป็นความลับ ไฟล์ไม่ได้เข้ารหัส",
+        "Back up to ZIP" to "สำรองข้อมูลเป็น ZIP",
+        "Creating ZIP…" to "กำลังสร้าง ZIP…",
+        "Share ZIP" to "แชร์ ZIP",
+        "The backup ZIP could not be created." to "ไม่สามารถสร้างไฟล์สำรอง ZIP ได้",
+        "No app is available to share the backup." to "ไม่มีแอปสำหรับแชร์ไฟล์สำรอง",
+        "Backup ZIP created, but Download/PowerPOS is unavailable on this device." to "สร้างไฟล์สำรอง ZIP แล้ว แต่ Download/PowerPOS ไม่พร้อมใช้งานบนอุปกรณ์นี้",
         "UPDATES" to "อัปเดต",
         "Installed version" to "เวอร์ชันที่ติดตั้ง",
         "Check GitHub at launch" to "ตรวจสอบ GitHub เมื่อเปิดแอป",
@@ -683,6 +691,12 @@ internal object ThaiTranslations {
         },
         Rule(Regex("""^Images backed up to Download/PowerPOS · (\d+) new files?\.$""")) { m ->
             "สำรองรูปภาพไปยัง Download/PowerPOS แล้ว · ไฟล์ใหม่ ${m.groupValues[1]}"
+        },
+        Rule(Regex("""^Backup ZIP saved to Download/PowerPOS · (.+)\.$""")) { m ->
+            "สำรองข้อมูล ZIP ไปยัง Download/PowerPOS แล้ว · ${m.groupValues[1]}"
+        },
+        Rule(Regex("""^(.+) · (\d+) photos?$""")) { m ->
+            "${m.groupValues[1]} · ${m.groupValues[2]} รูปภาพ"
         },
         Rule(Regex("""^Enter a valid email address: (.+)$""")) { m ->
             "กรุณากรอกอีเมลให้ถูกต้อง: ${m.groupValues[1]}"

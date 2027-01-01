@@ -1,6 +1,8 @@
 package com.powerpos.mobile.ui.screens
 
 import android.content.Context
+import android.content.ClipData
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Tune
@@ -64,7 +68,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.powerpos.mobile.BuildConfig
+import com.powerpos.mobile.data.BackupZip
+import com.powerpos.mobile.data.BackupZipResult
 import com.powerpos.mobile.data.ShopLogo
 import com.powerpos.mobile.domain.KitchenPrinter
 import com.powerpos.mobile.domain.Money
@@ -76,6 +83,7 @@ import com.powerpos.mobile.ui.PosViewModel
 import com.powerpos.mobile.ui.components.Pill
 import com.powerpos.mobile.ui.components.ShopLogoImage
 import com.powerpos.mobile.ui.i18n.AppLanguage
+import com.powerpos.mobile.ui.i18n.LocalAppStrings
 import com.powerpos.mobile.ui.theme.BrandSoft
 import com.powerpos.mobile.ui.theme.EyebrowStyle
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +124,11 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var backupBusy by remember { mutableStateOf(false) }
+    var zipBusy by remember { mutableStateOf(false) }
+    var zipResult by remember { mutableStateOf<BackupZipResult?>(null) }
+    var zipError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -143,6 +155,24 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
     }
     val hasLogo = logoBytes != null || (!removeLogo && shop.imagePath.isNotBlank())
     val logoPath = if (logoBytes != null || removeLogo) "" else shop.imagePath
+
+    fun shareBackup(result: BackupZipResult) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", result.file)
+            val shopName = shop.name.trim().ifEmpty { "PowerPOS" }
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = BackupZip.MIME_TYPE
+                putExtra(Intent.EXTRA_SUBJECT, "$shopName backup")
+                putExtra(Intent.EXTRA_TEXT, "PowerPOS backup · ${result.fileName}")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri("PowerPOS backup ZIP", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(share, strings.t("Share ZIP")))
+        }.onFailure {
+            viewModel.notify("No app is available to share the backup.")
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -391,6 +421,83 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                         Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("Back up images now")
+                    }
+                }
+            }
+
+            SettingsCard(
+                icon = Icons.Outlined.FolderZip,
+                title = "ZIP BACKUP",
+                modifier = Modifier.padding(top = 12.dp),
+            ) {
+                Text(
+                    "Creates one ZIP file in Download/PowerPOS with the database (sales, products, stock, held bills, users and settings), every product photo, the shop logo and shopsetting.json. Keep it private; the file is not encrypted.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (zipBusy) return@OutlinedButton
+                        zipBusy = true
+                        zipError = null
+                        viewModel.backupToZip { result ->
+                            zipBusy = false
+                            result.onSuccess { zipResult = it }
+                                .onFailure {
+                                    zipError = it.message ?: "The backup ZIP could not be created."
+                                }
+                        }
+                    },
+                    enabled = !zipBusy,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (zipBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Creating ZIP…")
+                    } else {
+                        Icon(Icons.Outlined.FolderZip, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Back up to ZIP")
+                    }
+                }
+                if (zipError != null) {
+                    Text(
+                        zipError!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                if (zipResult != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                zipResult!!.fileName,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "${BackupZip.sizeLabel(zipResult!!.sizeBytes)} · ${zipResult!!.productImages} " +
+                                    (if (zipResult!!.productImages == 1) "photo" else "photos"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 1.dp),
+                            )
+                            TextButton(onClick = { shareBackup(zipResult!!) }) {
+                                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Share ZIP")
+                            }
+                        }
                     }
                 }
             }

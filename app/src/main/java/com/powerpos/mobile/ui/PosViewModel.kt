@@ -10,6 +10,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.PowerPosApp
+import com.powerpos.mobile.data.BackupZip
+import com.powerpos.mobile.data.BackupZipResult
 import com.powerpos.mobile.domain.Brochure
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
@@ -847,6 +849,28 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 _events.tryEmit(exception.message ?: "The images could not be backed up.")
             }
             onDone()
+        }
+    }
+
+    /**
+     * Creates a full ZIP backup (database, working product photos, logo and
+     * shop settings) and copies it to Download/PowerPOS. The callback receives
+     * the cache file that the Settings screen can share.
+     */
+    fun backupToZip(onResult: (Result<BackupZipResult>) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { repo.createBackupZip() }
+            }
+            result.onSuccess { outcome ->
+                val message = if (outcome.savedToBackupFolder) {
+                    "Backup ZIP saved to Download/PowerPOS · ${BackupZip.sizeLabel(outcome.sizeBytes)}."
+                } else {
+                    "Backup ZIP created, but Download/PowerPOS is unavailable on this device."
+                }
+                _events.tryEmit(message)
+            }
+            onResult(result)
         }
     }
 
