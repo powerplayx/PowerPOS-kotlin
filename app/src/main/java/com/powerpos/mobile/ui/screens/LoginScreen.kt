@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.ui.PosViewModel
+import com.powerpos.mobile.ui.components.ShopLogoImage
 import com.powerpos.mobile.ui.i18n.AppLanguage
 import com.powerpos.mobile.ui.i18n.LocalAppStrings
 import com.powerpos.mobile.ui.i18n.Text
@@ -65,6 +67,8 @@ fun LoginScreen(
     viewModel: PosViewModel,
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
+    logoPath: String = "",
+    shopName: String = "PowerPOS",
 ) {
     var username by rememberSaveable { mutableStateOf("admin") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -134,7 +138,7 @@ fun LoginScreen(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        LoginBrand(titleSize = 34.sp)
+                        LoginBrand(titleSize = 34.sp, logoPath = logoPath, shopName = shopName)
                         Spacer(Modifier.height(22.dp))
                         LoginFooter()
                     }
@@ -149,7 +153,7 @@ fun LoginScreen(
                     )
                 }
             } else {
-                LoginBrand(titleSize = 32.sp)
+                LoginBrand(titleSize = 32.sp, logoPath = logoPath, shopName = shopName)
                 LoginCard(
                     username = username,
                     onUsernameChange = { username = it },
@@ -170,30 +174,43 @@ fun LoginScreen(
 }
 
 @Composable
-private fun LoginBrand(titleSize: androidx.compose.ui.unit.TextUnit) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = Brand,
-        modifier = Modifier.size(66.dp),
-        shadowElevation = 12.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                Icons.Outlined.Bolt,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(38.dp),
-            )
+private fun LoginBrand(titleSize: androidx.compose.ui.unit.TextUnit, logoPath: String, shopName: String) {
+    if (logoPath.isNotBlank()) {
+        ShopLogoImage(
+            path = logoPath,
+            contentDescription = "$shopName logo",
+            modifier = Modifier
+                .widthIn(max = 310.dp)
+                .fillMaxWidth(0.82f)
+                .aspectRatio(10f / 3f),
+            cornerRadius = 22.dp,
+        )
+    } else {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = Brand,
+            modifier = Modifier.size(66.dp),
+            shadowElevation = 12.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Outlined.Bolt,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(38.dp),
+                )
+            }
         }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "PowerPOS",
+            color = Color.White,
+            fontSize = titleSize,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.6).sp,
+        )
     }
     Spacer(Modifier.height(16.dp))
-    Text(
-        "PowerPOS",
-        color = Color.White,
-        fontSize = titleSize,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.6).sp,
-    )
     Text(
         "Point of sale that keeps working when the internet doesn't.",
         color = Color(0xFFB9CBD9),

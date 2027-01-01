@@ -26,6 +26,9 @@ class AppStringsTest {
         assertEquals("บันทึกการเปลี่ยนแปลง", thai.t("Save changes"))
         assertEquals("คัดลอกใบเสร็จแล้ว", thai.t("Receipt copied."))
         assertEquals("กำลังบันทึก…", thai.t("Saving…"))
+        assertEquals("โลโก้ร้าน", thai.t("Shop logo"))
+        assertEquals("อัปโหลดโลโก้", thai.t("Upload logo"))
+        assertEquals("เปลี่ยนโลโก้", thai.t("Change logo"))
     }
 
     @Test

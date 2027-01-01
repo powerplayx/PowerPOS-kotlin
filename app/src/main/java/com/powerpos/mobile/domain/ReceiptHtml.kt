@@ -5,10 +5,11 @@ package com.powerpos.mobile.domain
  * the Android print framework and contains no external resources or scripts.
  */
 object ReceiptHtml {
-    fun document(record: SaleRecord, paper: ReceiptPaper): String {
+    fun document(record: SaleRecord, paper: ReceiptPaper, logoDataUri: String? = null): String {
         val shop = record.shop ?: Shop()
         val symbol = shop.currencySymbol.ifBlank { "฿" }
         val header = shop.receiptHeader.ifBlank { shop.name }
+        val logo = logoDataUri?.takeIf { it.isNotBlank() }
         val paperClass = if (paper == ReceiptPaper.A4) "receipt-a4" else "receipt-80mm"
         val title = "PowerPOS receipt ${record.receiptNo}".trim()
 
@@ -31,6 +32,9 @@ object ReceiptHtml {
             appendLine("    .receipt-a4 { padding: 15mm 16mm 18mm; font-size: 10.5pt; line-height: 1.45; }")
             appendLine("    .center { text-align: center; }")
             appendLine("    .shop-line, .item-name, .option, .note { overflow-wrap: anywhere; word-break: break-word; }")
+            appendLine("    .receipt-logo { display: block; margin: 0 auto 2.4mm; height: auto; object-fit: contain; }")
+            appendLine("    .receipt-80mm .receipt-logo { max-width: 44mm; max-height: 15mm; }")
+            appendLine("    .receipt-a4 .receipt-logo { max-width: 64mm; max-height: 22mm; }")
             appendLine("    h1 { margin: 0 0 1mm; font-size: 1.35em; line-height: 1.25; font-weight: 700; }")
             appendLine("    header .shop-line { margin-top: 0.6mm; font-size: 0.95em; }")
             appendLine("    .rule { border-top: 1px dashed #000; margin: 2mm 0; }")
@@ -53,8 +57,11 @@ object ReceiptHtml {
             appendLine("</head>")
             appendLine("<body>")
             appendLine("  <article class=\"receipt $paperClass\">")
-            if (header.isNotBlank() || shop.address.isNotBlank() || shop.phone.isNotBlank()) {
+            if (logo != null || header.isNotBlank() || shop.address.isNotBlank() || shop.phone.isNotBlank()) {
                 appendLine("    <header class=\"center\">")
+                if (logo != null) {
+                    appendLine("      <img class=\"receipt-logo\" src=\"${escape(logo)}\" alt=\"Shop logo\">")
+                }
                 if (header.isNotBlank()) {
                     appendLine("      <h1 class=\"shop-line\">${multiline(header)}</h1>")
                 }

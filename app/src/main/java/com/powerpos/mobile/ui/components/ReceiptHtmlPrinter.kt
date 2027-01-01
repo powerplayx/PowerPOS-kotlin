@@ -18,6 +18,7 @@ import android.webkit.WebViewClient
 import com.powerpos.mobile.domain.ReceiptHtml
 import com.powerpos.mobile.domain.ReceiptPaper
 import com.powerpos.mobile.domain.SaleRecord
+import com.powerpos.mobile.data.ShopLogo
 
 /**
  * Renders the HTML5 receipt in an off-screen WebView and hands it to Android's
@@ -32,7 +33,8 @@ class ReceiptHtmlPrinter(
 
     @Suppress("DEPRECATION")
     fun print(record: SaleRecord, paper: ReceiptPaper) {
-        val html = ReceiptHtml.document(record, paper)
+        val logo = ShopLogo.dataUri(context, record.shop?.imagePath)
+        val html = ReceiptHtml.document(record, paper, logo)
         var created: WebView? = null
         try {
             val webView = WebView(context)

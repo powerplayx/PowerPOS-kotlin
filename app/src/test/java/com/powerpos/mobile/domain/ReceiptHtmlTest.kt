@@ -65,6 +65,16 @@ class ReceiptHtmlTest {
         assertTrue(html.contains("class=\"receipt receipt-a4\""))
     }
 
+    @Test fun shopLogoIsEmbeddedInTheReceiptHeader() {
+        val logo = "data:image/png;base64,AAAA"
+        val html = ReceiptHtml.document(sale, ReceiptPaper.EIGHTY_MM, logo)
+        assertTrue(html.contains("<img class=\"receipt-logo\" src=\"$logo\" alt=\"Shop logo\">"))
+        assertTrue(html.contains(".receipt-80mm .receipt-logo { max-width: 44mm; max-height: 15mm; }"))
+        assertTrue(html.contains(".receipt-a4 .receipt-logo { max-width: 64mm; max-height: 22mm; }"))
+        assertTrue(html.indexOf("<img class=\"receipt-logo\"") < html.indexOf("<h1 class=\"shop-line\""))
+        assertFalse(ReceiptHtml.document(sale, ReceiptPaper.EIGHTY_MM).contains("<img class=\"receipt-logo\""))
+    }
+
     @Test fun userSuppliedTextIsEscapedAndLineBreaksArePreserved() {
         val unsafeShop = Shop(
             name = "Shop & <b>Co</b>",

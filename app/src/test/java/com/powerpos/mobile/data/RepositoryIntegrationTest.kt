@@ -1,6 +1,7 @@
 package com.powerpos.mobile.data
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
 import com.powerpos.mobile.PowerPosApp
 import com.powerpos.mobile.domain.CartEngine
@@ -39,6 +40,7 @@ class RepositoryIntegrationTest {
         val context: Context = app
         app.deleteDatabase(PosRepository.DB_NAME)
         File(context.filesDir, "products").deleteRecursively()
+        File(context.filesDir, "shop").deleteRecursively()
         val repo = PosRepository(context)
         repo.initialize()
 
@@ -230,5 +232,50 @@ class RepositoryIntegrationTest {
         val deletion = repo.deleteProducts(shop.id, listOf(product.id))
         assertEquals(1, deletion.productsDeleted)
         assertEquals(0, repo.getProducts(shop.id).count { it.id == product.id })
+    }
+
+    @Test
+    fun demoLogoSeedsOnceAndUploadedLogosPersist() {
+        val app = ApplicationProvider.getApplicationContext<PowerPosApp>()
+        app.deleteDatabase(PosRepository.DB_NAME)
+        File(app.filesDir, "products").deleteRecursively()
+        File(app.filesDir, "shop").deleteRecursively()
+        val repo = PosRepository(app)
+        repo.initialize()
+
+        val seeded = repo.getShop()!!
+        val seededFile = File(seeded.imagePath)
+        assertTrue(seededFile.isFile)
+        val seededBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(seededFile.absolutePath, seededBounds)
+        assertEquals(1200, seededBounds.outWidth)
+        assertEquals(360, seededBounds.outHeight)
+        assertTrue(seededBounds.outWidth > seededBounds.outHeight * 2)
+        assertTrue(ShopLogo.dataUri(app, seeded.imagePath)!!.startsWith("data:image/png;base64,"))
+
+        // Removing the demo logo must not make initialize() seed it again.
+        val removed = repo.saveShop(seeded, removeLogo = true)
+        assertTrue(removed.imagePath.isBlank())
+        assertFalse(seededFile.exists())
+        repo.initialize()
+        assertTrue(repo.getShop()!!.imagePath.isBlank())
+
+        // Uploading replaces the logo and removes the previous app-private file.
+        val source = app.assets.open("demo_shop_logo.png").readBytes()
+        val uploaded = repo.saveShop(repo.getShop()!!, logoBytes = source)
+        val uploadedFile = File(uploaded.imagePath)
+        assertTrue(uploadedFile.isFile)
+        assertEquals(uploaded.imagePath, repo.getShop()!!.imagePath)
+        val uploadedBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(uploadedFile.absolutePath, uploadedBounds)
+        assertEquals(1200, uploadedBounds.outWidth)
+        assertEquals(360, uploadedBounds.outHeight)
+
+        val replaced = repo.saveShop(repo.getShop()!!, logoBytes = source)
+        assertFalse(uploadedFile.exists())
+        assertTrue(File(replaced.imagePath).isFile)
+
+        val outside = File(app.filesDir, "outside-logo.png").apply { writeBytes(source) }
+        assertNull(ShopLogo.dataUri(app, outside.absolutePath))
     }
 }

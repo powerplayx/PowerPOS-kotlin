@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.powerpos.mobile.data.ShopLogo
 import com.powerpos.mobile.ui.theme.Amber
 import com.powerpos.mobile.ui.theme.AmberSoft
 import com.powerpos.mobile.ui.theme.Brand
@@ -91,6 +93,67 @@ fun ProductImage(
             )
         } else {
             FallbackMark(text = fallbackText.ifBlank { "P" }, size = 44.dp)
+        }
+    }
+}
+
+/** Renders the shop logo on a white card, preserving the uploaded aspect ratio. */
+@Composable
+fun ShopLogoImage(
+    path: String = "",
+    bytes: ByteArray? = null,
+    contentDescription: String? = "Shop logo",
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 16.dp,
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = path, key2 = bytes) {
+        value = if (bytes == null && path.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    if (bytes != null) {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                    } else {
+                        val file = ShopLogo.file(context, path) ?: return@runCatching null
+                        BitmapFactory.decodeFile(file.absolutePath, options)
+                    }
+                    if (options.outWidth <= 0 || options.outHeight <= 0) return@runCatching null
+                    var sample = 1
+                    while (options.outWidth / (sample * 2) >= 1200 || options.outHeight / (sample * 2) >= 1200) {
+                        sample *= 2
+                    }
+                    val decodeOptions = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    val decoded = if (bytes != null) {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+                    } else {
+                        val file = ShopLogo.file(context, path) ?: return@runCatching null
+                        BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
+                    }
+                    decoded?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(ComposeColor.White),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!,
+                contentDescription = contentDescription?.let { strings.t(it) },
+                modifier = Modifier.fillMaxSize().padding(4.dp),
+                contentScale = ContentScale.Fit,
+            )
         }
     }
 }

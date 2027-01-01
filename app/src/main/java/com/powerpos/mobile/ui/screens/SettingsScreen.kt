@@ -1,24 +1,34 @@
 package com.powerpos.mobile.ui.screens
 
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
@@ -43,22 +53,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.powerpos.mobile.BuildConfig
+import com.powerpos.mobile.data.ShopLogo
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.PromptPay
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
 import com.powerpos.mobile.ui.components.Pill
+import com.powerpos.mobile.ui.components.ShopLogoImage
 import com.powerpos.mobile.ui.i18n.AppLanguage
 import com.powerpos.mobile.ui.theme.BrandSoft
 import com.powerpos.mobile.ui.theme.EyebrowStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 @Composable
 fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifier = Modifier) {
@@ -79,8 +97,39 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
     var negativeStock by remember(shop.id) { mutableStateOf(shop.allowNegativeStock) }
     var promptPayId by remember(shop.id) { mutableStateOf(shop.promptPayId) }
     var promptPayName by remember(shop.id) { mutableStateOf(shop.promptPayName) }
+    var logoBytes by remember(shop.id) { mutableStateOf<ByteArray?>(null) }
+    var removeLogo by remember(shop.id) { mutableStateOf(false) }
+    var logoBusy by remember { mutableStateOf(false) }
+    var logoError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                logoBusy = true
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { readLogoBytes(context, uri) }
+                }
+                logoBusy = false
+                result.onSuccess { bytes ->
+                    if (!isReadableLogo(bytes)) {
+                        logoError = "That file is not an image PowerPOS can display."
+                    } else {
+                        logoBytes = bytes
+                        removeLogo = false
+                        logoError = null
+                        error = null
+                    }
+                }.onFailure { failure ->
+                    logoError = failure.message ?: "The selected image could not be read."
+                }
+            }
+        }
+    }
+    val hasLogo = logoBytes != null || (!removeLogo && shop.imagePath.isNotBlank())
+    val logoPath = if (logoBytes != null || removeLogo) "" else shop.imagePath
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -155,6 +204,119 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                 title = "SHOP DETAILS",
                 modifier = Modifier.padding(top = 12.dp),
             ) {
+                Text(
+                    "Shop logo",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Wide rectangle. PNG or JPG, up to 12 MB. Saved with Shop settings.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (hasLogo) {
+                        ShopLogoImage(
+                            path = logoPath,
+                            bytes = logoBytes,
+                            contentDescription = "Shop logo",
+                            modifier = Modifier
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(10f / 3f),
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(10f / 3f),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        Icons.Outlined.Image,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "No shop logo yet",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            if (isAdmin && !saving && !logoBusy) {
+                                logoError = null
+                                logoPicker.launch("image/*")
+                            }
+                        },
+                        enabled = isAdmin && !saving && !logoBusy,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        if (logoBusy) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(17.dp))
+                        }
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (hasLogo) "Change logo" else "Upload logo")
+                    }
+                    if (hasLogo) {
+                        TextButton(
+                            onClick = {
+                                logoBytes = null
+                                removeLogo = true
+                                logoError = null
+                                error = null
+                            },
+                            enabled = isAdmin && !saving && !logoBusy,
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Remove")
+                        }
+                    }
+                }
+                if (logoError != null) {
+                    Text(
+                        logoError!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                } else if (logoBytes != null) {
+                    Text(
+                        "New logo ready. Save settings to apply it.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                } else if (removeLogo && shop.imagePath.isNotBlank()) {
+                    Text(
+                        "Save settings to remove the logo.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 SettingsField("Shop name", name, { name = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
                 SettingsField("Address", address, { address = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -370,7 +532,7 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                 Spacer(Modifier.width(10.dp))
                 Button(
                     onClick = {
-                        if (saving || !isAdmin) return@Button
+                        if (saving || logoBusy || !isAdmin) return@Button
                         error = null
                         try {
                             if (name.isBlank()) throw IllegalArgumentException("Shop name is required.")
@@ -402,9 +564,12 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                                 promptPayId = promptPayId.trim(),
                                 promptPayName = promptPayName.trim(),
                             )
-                            viewModel.saveShop(update) { result ->
+                            viewModel.saveShop(update, logoBytes, removeLogo) { result ->
                                 saving = false
                                 result.onSuccess {
+                                    logoBytes = null
+                                    removeLogo = false
+                                    logoError = null
                                     viewModel.notify("Shop settings saved.")
                                 }.onFailure {
                                     error = it.message ?: "The shop settings could not be saved."
@@ -414,13 +579,40 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                             error = exception.message ?: "Check the shop settings."
                         }
                     },
-                    enabled = isAdmin && !saving,
+                    enabled = isAdmin && !saving && !logoBusy,
                     shape = RoundedCornerShape(13.dp),
                     modifier = Modifier.height(44.dp),
                 ) { Text(if (saving) "Saving…" else "Save settings") }
             }
         }
     }
+}
+
+private fun readLogoBytes(context: Context, uri: Uri): ByteArray {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IllegalArgumentException("The selected image could not be read.")
+    input.use { stream ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > ShopLogo.MAX_UPLOAD_BYTES) {
+                throw IllegalArgumentException("Choose an image smaller than 12 MB.")
+            }
+            output.write(buffer, 0, read)
+        }
+        return output.toByteArray()
+    }
+}
+
+private fun isReadableLogo(bytes: ByteArray): Boolean {
+    if (bytes.isEmpty()) return false
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    return bounds.outWidth > 0 && bounds.outHeight > 0
 }
 
 @Composable

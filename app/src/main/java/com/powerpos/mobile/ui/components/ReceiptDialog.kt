@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -70,6 +71,7 @@ fun ReceiptDialog(
     var paper by remember { mutableStateOf(ReceiptPaper.fromKey(prefs.getString("receipt_paper", "80mm"))) }
     val currency = record.shop?.currencySymbol ?: "฿"
     val text = remember(record, paper) { ReceiptFormatter.text(record) }
+    val logoPath = record.shop?.imagePath.orEmpty()
     val strings = LocalAppStrings.current
 
     fun toast(message: String) = Toast.makeText(context, strings.t(message), Toast.LENGTH_SHORT).show()
@@ -169,16 +171,32 @@ fun ReceiptDialog(
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = text,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = if (paper == ReceiptPaper.A4) 11.sp else 10.2.sp,
-                            lineHeight = if (paper == ReceiptPaper.A4) 16.sp else 14.5.sp,
-                            color = androidx.compose.ui.graphics.Color(0xFF16202A),
-                            modifier = Modifier
-                                .horizontalScroll(rememberScrollState())
-                                .padding(14.dp),
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (logoPath.isNotBlank()) {
+                                ShopLogoImage(
+                                    path = logoPath,
+                                    contentDescription = "Shop logo",
+                                    modifier = Modifier
+                                        .align(Alignment.CenterHorizontally)
+                                        .padding(top = 12.dp)
+                                        .widthIn(max = 240.dp)
+                                        .fillMaxWidth(0.7f)
+                                        .aspectRatio(10f / 3f),
+                                    cornerRadius = 12.dp,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            Text(
+                                text = text,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = if (paper == ReceiptPaper.A4) 11.sp else 10.2.sp,
+                                lineHeight = if (paper == ReceiptPaper.A4) 16.sp else 14.5.sp,
+                                color = androidx.compose.ui.graphics.Color(0xFF16202A),
+                                modifier = Modifier
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(14.dp),
+                            )
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),

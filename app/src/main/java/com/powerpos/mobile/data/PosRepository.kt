@@ -86,6 +86,7 @@ class PosRepository(context: Context) {
                 shop = getShop()
             }
         }
+        shop = shop?.let { ensureDemoShopLogo(it) }
         if (countUsers() == 0) {
             createUser("admin", "admin123", "Alex Morgan", "administrator", 1)
             createUser("manager", "manager123", "Morgan Lee", "manager", 1)
@@ -119,7 +120,18 @@ class PosRepository(context: Context) {
         }
     }
 
-    fun saveShop(shop: Shop) {
+    fun saveShop(shop: Shop, logoBytes: ByteArray? = null, removeLogo: Boolean = false): Shop {
+        require(!(logoBytes != null && removeLogo)) {
+            "Choose a new logo or remove the current one, not both."
+        }
+        val existing = getShop()?.takeIf { it.id == shop.id }
+            ?: throw IllegalArgumentException("This shop is not available.")
+        var newLogo: File? = null
+        val logoPath = when {
+            logoBytes != null -> ShopLogo.save(appContext, logoBytes).also { newLogo = it }.absolutePath
+            removeLogo -> ""
+            else -> shop.imagePath.trim()
+        }
         val values = ContentValues().apply {
             put("name", shop.name.trim())
             put("address", shop.address.trim())
@@ -135,11 +147,48 @@ class PosRepository(context: Context) {
             put("daily_bill_quota", shop.dailyBillQuota.coerceAtLeast(1))
             put("promptpay_id", shop.promptPayId.trim())
             put("promptpay_name", shop.promptPayName.trim())
-            put("image_path", shop.imagePath)
+            put("image_path", logoPath)
             put("updated_at", now())
         }
-        val changed = db.update("shops", values, "id = ?", arrayOf(shop.id.toString()))
-        if (changed < 1) throw IllegalArgumentException("This shop is not available.")
+        try {
+            val changed = db.update("shops", values, "id = ?", arrayOf(shop.id.toString()))
+            if (changed < 1) throw IllegalArgumentException("This shop is not available.")
+        } catch (exception: Exception) {
+            newLogo?.delete()
+            throw exception
+        }
+        if (existing.imagePath != logoPath) ShopLogo.delete(appContext, existing.imagePath)
+        if (logoBytes != null || removeLogo) setMeta(META_DEMO_LOGO_SEEDED, "1")
+        return getShop() ?: shop.copy(imagePath = logoPath)
+    }
+
+    private fun ensureDemoShopLogo(shop: Shop): Shop {
+        if (metaValue(META_DEMO_LOGO_SEEDED) == "1") return shop
+        if (shop.imagePath.isNotBlank() || shop.code != "POWERPOS" || shop.name != "PowerPOS Demo Shop") {
+            setMeta(META_DEMO_LOGO_SEEDED, "1")
+            return shop
+        }
+        return runCatching {
+            val target = ShopLogo.installDemo(appContext)
+            val values = ContentValues().apply {
+                put("image_path", target.absolutePath)
+                put("updated_at", now())
+            }
+            val changed = db.update("shops", values, "id = ?", arrayOf(shop.id.toString()))
+            if (changed < 1) throw IllegalArgumentException("This shop is not available.")
+            setMeta(META_DEMO_LOGO_SEEDED, "1")
+            getShop() ?: shop.copy(imagePath = target.absolutePath)
+        }.getOrDefault(shop)
+    }
+
+    private fun metaValue(key: String): String? {
+        db.rawQuery("SELECT value FROM app_meta WHERE key = ?", arrayOf(key)).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }
+
+    private fun setMeta(key: String, value: String) {
+        db.execSQL("INSERT OR REPLACE INTO app_meta(key, value) VALUES(?, ?)", arrayOf(key, value))
     }
 
     // ------------------------------------------------------------- accounts ---
@@ -1835,6 +1884,7 @@ class PosRepository(context: Context) {
     companion object {
         const val DB_NAME = "powerpos.db"
         const val DB_VERSION = 6
+        private const val META_DEMO_LOGO_SEEDED = "demo_shop_logo_seeded"
 
         private const val PRODUCT_OPTIONS_TABLE =
             "CREATE TABLE IF NOT EXISTS product_options (" +

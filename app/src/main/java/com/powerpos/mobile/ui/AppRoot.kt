@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,6 +84,7 @@ import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.PowerPosApp
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.ui.components.ReceiptDialog
+import com.powerpos.mobile.ui.components.ShopLogoImage
 import com.powerpos.mobile.ui.components.UpdateDialog
 import com.powerpos.mobile.ui.i18n.AppLanguage
 import com.powerpos.mobile.ui.i18n.LocalAppStrings
@@ -131,6 +133,8 @@ fun AppRoot(viewModel: PosViewModel, state: AppUiState) {
                 viewModel = viewModel,
                 onToggleTheme = viewModel::toggleTheme,
                 onToggleLanguage = viewModel::toggleLanguage,
+                logoPath = state.shop?.imagePath.orEmpty(),
+                shopName = state.shop?.name ?: "PowerPOS",
             )
             else -> MainScreen(state = state, viewModel = viewModel)
         }
@@ -396,6 +400,8 @@ private data class NavEntry(val section: MainSection, val icon: ImageVector)
 
 @Composable
 private fun PosDrawer(state: AppUiState, viewModel: PosViewModel, onClose: () -> Unit) {
+    val logoPath = state.shop?.imagePath.orEmpty()
+    val shopName = state.shop?.name ?: "PowerPOS"
     val entries = listOf(
         NavEntry(MainSection.REGISTER, Icons.Outlined.PointOfSale),
         NavEntry(MainSection.PENDING, Icons.Outlined.PauseCircleOutline),
@@ -414,25 +420,43 @@ private fun PosDrawer(state: AppUiState, viewModel: PosViewModel, onClose: () ->
                 .statusBarsPadding()
                 .padding(vertical = 8.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(shape = RoundedCornerShape(14.dp), color = Brand, modifier = Modifier.size(46.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Bolt, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-                    }
-                }
-                Spacer(Modifier.width(11.dp))
-                Column {
-                    Text("PowerPOS", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        state.shop?.name ?: "Offline point of sale",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            if (logoPath.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ShopLogoImage(
+                        path = logoPath,
+                        contentDescription = "$shopName logo",
+                        modifier = Modifier
+                            .width(210.dp)
+                            .aspectRatio(10f / 3f),
+                        cornerRadius = 18.dp,
                     )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = Brand, modifier = Modifier.size(46.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Bolt, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column {
+                        Text("PowerPOS", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            state.shop?.name ?: "Offline point of sale",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

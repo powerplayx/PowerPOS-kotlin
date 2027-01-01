@@ -19,6 +19,7 @@ Do not substitute an emulator or any other device.
 - After installing, launch the app and verify the changed screens and flows on the device(s) before reporting the work complete.
 - Capture README screenshots and test notes from a designated test device, and identify which device the capture came from.
 - RawBT printer settings are device-local. For any pass that includes receipt printing, check the auto-cut profile on each designated device and print a receipt from PowerPOS on each.
+- For a build that changes shop identity, logo handling or receipts, verify the demo logo, logo upload/remove and the receipt preview on each designated device.
 
 ## Wireless ADB pairing (Mi 10T Pro)
 
@@ -44,3 +45,10 @@ Do not substitute an emulator or any other device.
 - RawBT 7.1.2 setup for the Xprinter 80 mm profile: **MORE SETTINGS** → **Paper cut** = `fullCut1 - GS;V;0`, **Count of lines scrolling** = 2; **Document template** → **Paper cut** ticked; **Advanced settings** → **Cut paper between pages → when printing pdf or print job** unticked. The per-page option duplicates the template footer cut and produces two cuts for a one-page receipt.
 - Check these settings on every device; RawBT does not sync its printer profiles. After reinstalling RawBT or recreating the profile, print a receipt from PowerPOS to Xprinter 80mm and confirm the spooler job reaches `STATE_COMPLETED` (state 5).
 - The Xprinter occasionally drops the first connection after idle with a five-second socket timeout. Retry the print; the retry normally completes.
+
+## Shop logo
+
+- The shop logo path lives in `shops.image_path`; files live in `filesDir/shop/` and are app-private. Uploads are normalized to PNG, capped at 1200 px per side, with a 12 MB input limit. Replacing or removing a logo deletes the old app-private file.
+- `initialize()` seeds the demo shop with `demo_shop_logo.png` only when `app_meta.demo_shop_logo_seeded` is absent, the shop still has code `POWERPOS` / name `PowerPOS Demo Shop`, and no logo is set. The flag stays set after removal, so a removed logo is not re-seeded. To retest the seed, clear the app database and `filesDir/shop`.
+- The logo appears on sign-in, the navigation drawer, the Shop settings preview, the receipt preview and in the printed HTML5 receipt. Plain-text receipt copy and share intentionally contain no image.
+- On the Mi the photo picker exposes items by generated descriptions such as `Photo taken on ...`; use the accessibility runner described above and select by its downloaded image or visible thumbnail. After upload tests, restore the demo banner and delete the pushed test images.

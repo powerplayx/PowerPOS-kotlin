@@ -647,14 +647,19 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveShop(shop: Shop, onResult: (Result<Unit>) -> Unit) {
+    fun saveShop(
+        shop: Shop,
+        logoBytes: ByteArray? = null,
+        removeLogo: Boolean = false,
+        onResult: (Result<Unit>) -> Unit,
+    ) {
         if (_state.value.user?.isAdmin != true) {
             onResult(Result.failure(IllegalArgumentException("Only an Administrator can change shop settings.")))
             return
         }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { repo.saveShop(shop) }
+                withContext(Dispatchers.IO) { repo.saveShop(shop, logoBytes, removeLogo) }
                 refreshData()
                 onResult(Result.success(Unit))
             } catch (exception: Exception) {
