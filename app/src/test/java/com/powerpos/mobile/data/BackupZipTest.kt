@@ -105,6 +105,45 @@ class BackupZipTest {
     }
 
     @Test
+    fun writesPhotoNamesAsUtf8ForEveryLanguageAndSetsTheZipUtf8Flag() {
+        val root = tempDirectory()
+        try {
+            val database = File(root, "snapshot.db").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val photo = File(root, "photo.jpg").apply { writeBytes(byteArrayOf(4, 5, 6, 7)) }
+            val entryName = "products/885100100001_ข้าวผัด 宫保鸡丁 كباب Привет ラーメン 🍜_1_จาน_139.00_0.00_0.00.jpg"
+            val output = File(root, "backup.zip")
+
+            BackupZip.write(
+                output = output,
+                database = database,
+                settingsJson = "{}",
+                manifestJson = "{}",
+                productImages = listOf(BackupZipAsset(entryName, photo)),
+                logo = null,
+            )
+
+            ZipFile(output, Charsets.UTF_8).use { zip ->
+                val entry = zip.getEntry(entryName)
+                assertTrue("The UTF-8 entry name was not preserved.", entry != null)
+                assertEquals(entryName, entry.name)
+                assertArrayEquals(photo.readBytes(), zip.getInputStream(entry).use { it.readBytes() })
+                val productNames = zip.entries().asSequence().map { it.name }.filter { it.startsWith("products/") }.toList()
+                assertEquals(listOf(entryName), productNames)
+            }
+
+            val raw = output.readBytes()
+            val firstEntryFlags = (raw[6].toInt() and 0xFF) or ((raw[7].toInt() and 0xFF) shl 8)
+            assertEquals(0x0800, firstEntryFlags and 0x0800)
+            val archiveText = String(raw, Charsets.UTF_8)
+            assertTrue(archiveText.contains(entryName))
+            assertTrue(archiveText.contains("ข้าวผัด"))
+            assertTrue(archiveText.contains("🍜"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun failsInsteadOfWritingAnIncompleteArchive() {
         val root = tempDirectory()
         try {

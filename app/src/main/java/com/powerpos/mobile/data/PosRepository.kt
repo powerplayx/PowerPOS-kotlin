@@ -1043,19 +1043,34 @@ class PosRepository(
         val root = runCatching { File(appContext.filesDir, "products").canonicalFile }.getOrNull()
             ?: return emptyList()
         val assets = sortedMapOf<String, BackupZipAsset>()
+        val seenImages = mutableSetOf<String>()
         db.rawQuery(
-            "SELECT DISTINCT image_path FROM products WHERE image_path <> '' ORDER BY image_path",
+            "SELECT id, barcode, description, qty, unit, price1, price2, price3, image_path " +
+                "FROM products WHERE image_path <> '' ORDER BY id",
             null,
         ).use { cursor ->
-            val column = cursor.getColumnIndexOrThrow("image_path")
             while (cursor.moveToNext()) {
-                val path = cursor.getString(column) ?: continue
-                val file = runCatching { File(path).canonicalFile }.getOrNull() ?: continue
+                val file = runCatching { File(cursor.text("image_path")).canonicalFile }.getOrNull() ?: continue
                 if (!file.isFile || !file.path.startsWith(root.path + File.separator)) continue
-                val relative = runCatching { file.relativeTo(root).invariantSeparatorsPath }.getOrNull()
-                if (relative.isNullOrBlank()) continue
-                val entryName = BackupZip.PRODUCTS_PREFIX + relative
-                if (entryName !in assets) assets[entryName] = BackupZipAsset(entryName, file)
+                if (!seenImages.add(file.path)) continue
+                val product = Product(
+                    id = cursor.long("id"),
+                    barcode = cursor.text("barcode"),
+                    description = cursor.text("description"),
+                    qty = cursor.dbl("qty"),
+                    unit = cursor.text("unit"),
+                    price1 = cursor.dbl("price1"),
+                    price2 = cursor.dbl("price2"),
+                    price3 = cursor.dbl("price3"),
+                )
+                val baseName = ProductBackupName.forProduct(product)
+                var entryName = BackupZip.PRODUCTS_PREFIX + baseName
+                var sequence = 2
+                while (entryName in assets) {
+                    entryName = BackupZip.PRODUCTS_PREFIX + baseName.removeSuffix(".jpg") + "-$sequence.jpg"
+                    sequence++
+                }
+                assets[entryName] = BackupZipAsset(entryName, file)
             }
         }
         return assets.values.toList()

@@ -33,7 +33,9 @@ data class BackupZipResult(
  * the readable shop-settings JSON, the working product photos and the shop
  * logo under their own folders, plus a small machine-readable manifest. Nothing
  * is downloaded or uploaded; images and text entries are streamed directly
- * from app-private files and storage. The archive is not encrypted.
+ * from app-private files and storage. Entry names, including product-photo
+ * filenames, are written as UTF-8 with the ZIP UTF-8 flag so every language and
+ * emoji in the product data survives. The archive is not encrypted.
  */
 object BackupZip {
     const val FORMAT = "powerpos-backup"
@@ -125,7 +127,7 @@ object BackupZip {
                 throw IllegalStateException("The backup folder could not be created.")
             }
         }
-        ZipOutputStream(BufferedOutputStream(output.outputStream())).use { zip ->
+        ZipOutputStream(BufferedOutputStream(output.outputStream()), Charsets.UTF_8).use { zip ->
             writeText(zip, MANIFEST_NAME, manifestJson)
             writeFile(zip, DATABASE_NAME, database)
             writeText(zip, SETTINGS_NAME, settingsJson)

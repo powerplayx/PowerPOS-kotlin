@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.PowerPosApp
 import com.powerpos.mobile.domain.CartEngine
+import com.powerpos.mobile.domain.ProductBackupName
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -81,12 +82,20 @@ class BackupZipRepositoryTest {
     private fun expectedProductEntries(): Map<String, File> {
         val root = File(context.filesDir, "products").canonicalFile
         val result = sortedMapOf<String, File>()
-        for (product in repo.getProducts(shop.id, includeInactive = true)) {
+        val seenImages = mutableSetOf<String>()
+        for (product in repo.getProducts(shop.id, includeInactive = true).sortedBy { it.id }) {
             if (product.imagePath.isBlank()) continue
             val file = runCatching { File(product.imagePath).canonicalFile }.getOrNull() ?: continue
             if (!file.isFile || !file.path.startsWith(root.path + File.separator)) continue
-            val entry = "products/" + file.relativeTo(root).invariantSeparatorsPath
-            if (entry !in result) result[entry] = file
+            if (!seenImages.add(file.path)) continue
+            val baseName = ProductBackupName.forProduct(product)
+            var entry = "products/" + baseName
+            var sequence = 2
+            while (entry in result) {
+                entry = "products/" + baseName.removeSuffix(".jpg") + "-$sequence.jpg"
+                sequence++
+            }
+            result[entry] = file
         }
         return result
     }
@@ -236,6 +245,37 @@ class BackupZipRepositoryTest {
         assertTrue(second.file.isFile)
         assertEquals("application/zip", store.mimeTypes[first.fileName])
         assertEquals("application/zip", store.mimeTypes[second.fileName])
+    }
+
+    @Test
+    fun productPhotoEntriesUseUtf8NamesFromCurrentProductData() {
+        val original = repo.getProducts(shop.id).first { it.imagePath.isNotBlank() }
+        val originalFile = File(original.imagePath)
+        val multilingual = "ข้าวผัด 宫保鸡丁 كباب Привет ラーメン 🍜"
+        val updated = repo.saveProduct(
+            original.copy(description = multilingual),
+            optionRows = null,
+            isNew = false,
+            allowNegativeStock = true,
+            userId = admin.id,
+        )
+        val result = repo.createBackupZip()
+        val entryName = "products/" + ProductBackupName.forProduct(updated)
+        try {
+            ZipFile(result.file, Charsets.UTF_8).use { zip ->
+                val entry = zip.getEntry(entryName)
+                assertNotNull("The UTF-8 product-data filename is missing from the backup.", entry)
+                assertTrue(entry.name.contains(multilingual))
+                assertArrayEquals(
+                    originalFile.readBytes(),
+                    zip.getInputStream(entry).use { it.readBytes() },
+                )
+                val productEntries = zip.entries().asSequence().map { it.name }.filter { it.startsWith("products/") }.toList()
+                assertEquals(productEntries.size, productEntries.toSet().size)
+            }
+        } finally {
+            result.file.delete()
+        }
     }
 
     @Test
