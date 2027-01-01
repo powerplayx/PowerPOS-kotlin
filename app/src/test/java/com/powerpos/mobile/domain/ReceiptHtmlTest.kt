@@ -80,6 +80,24 @@ class ReceiptHtmlTest {
         assertTrue(html.contains("class=\"receipt receipt-a4\""))
     }
 
+    @Test fun receiptPrintStylesUseHeavyBlackTextAtReadableSizes() {
+        val html80 = ReceiptHtml.document(sale, ReceiptPaper.EIGHTY_MM)
+        val htmlA4 = ReceiptHtml.document(sale, ReceiptPaper.A4)
+
+        assertTrue(html80.contains("html, body { margin: 0; padding: 0; background: #fff; color: #000; }"))
+        assertTrue(html80.contains("font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact;"))
+        assertTrue(html80.contains(".receipt-80mm { padding: 4mm 4mm 5mm; font-size: 11pt; line-height: 1.5; }"))
+        assertTrue(htmlA4.contains(".receipt-a4 { padding: 15mm 16mm 18mm; font-size: 11pt; line-height: 1.5; }"))
+        assertTrue(html80.contains(".meta .label { width: 1%; white-space: nowrap; padding-right: 2mm; font-weight: 700; }"))
+        assertTrue(html80.contains(".items .item-name { font-weight: 700; padding-top: 1.4mm; }"))
+        assertTrue(html80.contains(".items .option { padding-left: 3mm; padding-top: 0.3mm; font-size: 0.96em; }"))
+        assertTrue(html80.contains(".totals .grand td { font-size: 1.1em; font-weight: 700; }"))
+        assertTrue(html80.contains("footer { margin-top: 1mm; font-size: 1em; }"))
+        assertTrue(html80.contains(".qr-caption { font-size: 1em; font-weight: 700; }"))
+        assertTrue(html80.contains(".qr-account { font-size: 0.95em; overflow-wrap: anywhere; }"))
+        assertFalse(html80.contains("font-weight: 600"))
+    }
+
     @Test fun shopLogoIsEmbeddedInTheReceiptHeader() {
         val logo = "data:image/png;base64,AAAA"
         val html = ReceiptHtml.document(sale, ReceiptPaper.EIGHTY_MM, logo)
