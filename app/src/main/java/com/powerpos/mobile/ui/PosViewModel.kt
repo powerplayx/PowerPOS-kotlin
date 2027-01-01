@@ -112,6 +112,7 @@ data class AppUiState(
     val reportFrom: String = "",
     val reportTo: String = "",
     val reportPreset: String = "today",
+    val reportLoading: Boolean = false,
     val receipt: SaleRecord? = null,
 ) {
     val cartTotals: OrderTotals
@@ -1150,14 +1151,21 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadReport(from: String, to: String) {
         val shop = _state.value.shop ?: return
+        _state.update { it.copy(reportLoading = true) }
         viewModelScope.launch {
             try {
                 val report = withContext(Dispatchers.IO) { repo.getReport(shop.id, from, to) }
-                _state.update { it.copy(report = report, reportFrom = from, reportTo = to) }
+                _state.update { it.copy(report = report, reportFrom = from, reportTo = to, reportLoading = false) }
             } catch (exception: Exception) {
+                _state.update { it.copy(reportLoading = false) }
                 _events.tryEmit(exception.message ?: "The report could not be loaded.")
             }
         }
+    }
+
+    fun loadCustomReport(from: String, to: String) {
+        _state.update { it.copy(reportPreset = "custom") }
+        loadReport(from, to)
     }
 
     fun loadTodayReport() {
@@ -1188,6 +1196,11 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         when (preset) {
             "7days" -> loadLast7Report()
             "month" -> loadMonthReport()
+            "custom" -> {
+                val from = _state.value.reportFrom
+                val to = _state.value.reportTo
+                if (from.isNotBlank() && to.isNotBlank()) loadReport(from, to) else loadTodayReport()
+            }
             else -> loadTodayReport()
         }
     }

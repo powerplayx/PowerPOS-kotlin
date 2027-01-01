@@ -178,6 +178,12 @@ class RepositoryIntegrationTest {
         assertEquals(3.0, report.items, 0.001)
         assertEquals(1, report.payments.count { it.method == "cash" })
         assertTrue(report.topProducts.any { it.description == "Pad Thai" && it.optionQuantity == 2.0 })
+        assertEquals("Pad Thai", report.favoriteProducts.first().description)
+        assertEquals(3.0, report.favoriteProducts.first().quantity, 0.001)
+        val padThaiCategory = repo.getProduct(padThai.id)!!.categoryName.ifBlank { "Uncategorised" }
+        assertEquals(listOf(padThaiCategory), report.categories.map { it.name })
+        assertEquals(3.0, report.categories.single().quantity, 0.001)
+        assertEquals(292.0, report.categories.single().revenue, 0.001)
         assertTrue(report.lowStock.isNotEmpty())
 
         val csv = repo.salesCsv(shop.id)

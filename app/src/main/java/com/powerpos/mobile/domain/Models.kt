@@ -217,6 +217,11 @@ data class ReportProduct(
     val revenue: Double = 0.0,
     val optionQuantity: Double = 0.0,
 )
+data class ReportCategory(
+    val name: String = "",
+    val quantity: Double = 0.0,
+    val revenue: Double = 0.0,
+)
 data class ReportDay(val day: String = "", val bills: Int = 0, val total: Double = 0.0)
 data class ReportLowStock(
     val description: String = "",
@@ -240,6 +245,8 @@ data class ShopReport(
     val revenueWithAddOns: Double = 0.0,
     val payments: List<ReportPayment> = emptyList(),
     val topProducts: List<ReportProduct> = emptyList(),
+    val favoriteProducts: List<ReportProduct> = emptyList(),
+    val categories: List<ReportCategory> = emptyList(),
     val days: List<ReportDay> = emptyList(),
     val lowStock: List<ReportLowStock> = emptyList(),
 )

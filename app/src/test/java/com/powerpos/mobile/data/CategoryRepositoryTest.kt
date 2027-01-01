@@ -146,6 +146,9 @@ class CategoryRepositoryTest {
         assertEquals(reportBefore.bills, reportAfter.bills)
         assertEquals(reportBefore.total, reportAfter.total, 0.001)
         assertTrue(reportAfter.topProducts.any { it.description == "Category Sale Item" })
+        assertEquals(category.name, reportBefore.categories.single().name)
+        assertEquals("Uncategorised", reportAfter.categories.single().name)
+        assertEquals(1.0, reportAfter.categories.single().quantity, 0.001)
     }
 
     @Test

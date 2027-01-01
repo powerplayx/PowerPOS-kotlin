@@ -32,6 +32,17 @@ class AppStringsTest {
         assertEquals("บันทึกการเปลี่ยนแปลง", thai.t("Save changes"))
         assertEquals("คัดลอกใบเสร็จ", thai.t("Copy receipt"))
         assertEquals("คัดลอกใบเสร็จแล้ว", thai.t("Receipt copied."))
+        assertEquals("วันที่เริ่มต้น", thai.t("From date"))
+        assertEquals("วันที่สิ้นสุด", thai.t("To date"))
+        assertEquals("แสดงรายงาน", thai.t("Show report"))
+        assertEquals(
+            "ยอดขาย หมวดหมู่ยอดนิยม และสินค้าขายดีในช่วงวันที่ที่เลือก",
+            thai.t("Sales, favorite categories and top items for the selected dates."),
+        )
+        assertEquals(
+            "วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด",
+            thai.t("From date must be on or before To date."),
+        )
         assertEquals("กำลังบันทึก…", thai.t("Saving…"))
         assertEquals("โลโก้ร้าน", thai.t("Shop logo"))
         assertEquals("อัปโหลดโลโก้", thai.t("Upload logo"))

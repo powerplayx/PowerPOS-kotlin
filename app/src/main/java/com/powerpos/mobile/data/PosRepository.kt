@@ -35,6 +35,7 @@ import com.powerpos.mobile.domain.ProductDeleteResult
 import com.powerpos.mobile.domain.ProductOption
 import com.powerpos.mobile.domain.PriceTier
 import com.powerpos.mobile.domain.ReportDay
+import com.powerpos.mobile.domain.ReportCategory
 import com.powerpos.mobile.domain.ReportLowStock
 import com.powerpos.mobile.domain.ReportPayment
 import com.powerpos.mobile.domain.ReportProduct
@@ -1536,6 +1537,34 @@ class PosRepository(
                 top += ReportProduct(c.getString(0), c.getDouble(1), Money.round2(c.getDouble(2)), c.getDouble(3))
             }
         }
+        val favorites = mutableListOf<ReportProduct>()
+        db.rawQuery(
+            "SELECT si.description, COALESCE(SUM(si.qty),0) AS qty, COALESCE(SUM(si.line_total),0) AS revenue, " +
+                "COALESCE(SUM(CASE WHEN si.options_json IS NOT NULL AND si.options_json <> '' AND si.options_json <> '[]' THEN si.qty ELSE 0 END),0) AS option_qty " +
+                "FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE s.shop_id = ? " +
+                "AND substr(s.created_at,1,10) BETWEEN ? AND ? GROUP BY si.description " +
+                "ORDER BY qty DESC, revenue DESC, si.description LIMIT 10",
+            arrayOf(shopId.toString(), startDate, endDate),
+        ).use { c ->
+            while (c.moveToNext()) {
+                favorites += ReportProduct(c.getString(0), c.getDouble(1), Money.round2(c.getDouble(2)), c.getDouble(3))
+            }
+        }
+        val categories = mutableListOf<ReportCategory>()
+        db.rawQuery(
+            "SELECT COALESCE(NULLIF(TRIM(c.name), ''), 'Uncategorised') AS category_name, " +
+                "COALESCE(SUM(si.qty),0) AS qty, COALESCE(SUM(si.line_total),0) AS revenue " +
+                "FROM sale_items si JOIN sales s ON s.id = si.sale_id " +
+                "LEFT JOIN products p ON p.id = si.product_id " +
+                "LEFT JOIN categories c ON c.id = p.category_id " +
+                "WHERE s.shop_id = ? AND substr(s.created_at,1,10) BETWEEN ? AND ? " +
+                "GROUP BY category_name ORDER BY qty DESC, revenue DESC, category_name",
+            arrayOf(shopId.toString(), startDate, endDate),
+        ).use { c ->
+            while (c.moveToNext()) {
+                categories += ReportCategory(c.getString(0), c.getDouble(1), Money.round2(c.getDouble(2)))
+            }
+        }
         val days = mutableListOf<ReportDay>()
         db.rawQuery(
             "SELECT substr(created_at,1,10), COUNT(*), COALESCE(SUM(total),0) FROM sales WHERE shop_id = ? " +
@@ -1583,6 +1612,8 @@ class PosRepository(
             revenueWithAddOns = Money.round2(revenueWithAddOns),
             payments = payments,
             topProducts = top,
+            favoriteProducts = favorites,
+            categories = categories,
             days = days,
             lowStock = lowStock,
         )
