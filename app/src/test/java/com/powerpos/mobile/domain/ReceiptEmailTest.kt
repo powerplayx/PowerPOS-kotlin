@@ -1,6 +1,7 @@
 package com.powerpos.mobile.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReceiptEmailTest {
@@ -41,5 +42,15 @@ class ReceiptEmailTest {
         )
         assertEquals("PowerPOS-receipt.pdf", ReceiptEmail.fileName(record(receiptNo = "  ")))
         assertEquals("PowerPOS-receipt.pdf", ReceiptEmail.fileName(record(receiptNo = "../..")))
+    }
+
+    @Test
+    fun defaultRecipientsAreTheTwoPowerplayAddressesAndParseCleanly() {
+        val parsed = EmailRecipients.parse(ReceiptEmail.DEFAULT_RECIPIENTS)
+        assertEquals(
+            listOf("powerplayx@gmail.com", "powerplayx@outlook.com"),
+            parsed.addresses,
+        )
+        assertTrue(parsed.invalid.isEmpty())
     }
 }

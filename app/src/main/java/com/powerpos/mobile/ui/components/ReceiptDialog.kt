@@ -90,7 +90,7 @@ fun ReceiptDialog(
     val strings = LocalAppStrings.current
 
     var emailOpen by remember { mutableStateOf(false) }
-    var emailInput by remember { mutableStateOf("") }
+    var emailInput by remember { mutableStateOf(ReceiptEmail.DEFAULT_RECIPIENTS) }
     var emailError by remember { mutableStateOf<String?>(null) }
     var emailBusy by remember { mutableStateOf(false) }
     var htmlBusy by remember { mutableStateOf(false) }

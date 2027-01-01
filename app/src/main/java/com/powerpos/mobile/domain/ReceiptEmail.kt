@@ -7,6 +7,9 @@ data class ReceiptEmailMessage(
 
 /** Subject, short body and attachment filename for an emailed receipt PDF. */
 object ReceiptEmail {
+    /** Default editable recipients shown when the Email PDF dialog opens. */
+    const val DEFAULT_RECIPIENTS = "powerplayx@gmail.com; powerplayx@outlook.com"
+
     fun message(record: SaleRecord): ReceiptEmailMessage {
         val shop = record.shop ?: Shop()
         val shopName = shop.name.trim()
