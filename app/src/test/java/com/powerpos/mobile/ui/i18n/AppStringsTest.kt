@@ -172,6 +172,36 @@ class AppStringsTest {
     }
 
     @Test
+    fun thaiTranslatesEmailReceiptLabelsAndMessages() {
+        assertEquals("อีเมล PDF", thai.t("Email PDF"))
+        assertEquals("กำลังเตรียม…", thai.t("Preparing…"))
+        assertEquals("ส่งใบเสร็จทางอีเมล", thai.t("Email receipt"))
+        assertEquals(
+            "แนบ PDF · เปิดแอปอีเมล · คั่นอีเมลหลายรายการด้วย ; หรือ ,",
+            thai.t("PDF attached · opens your email app · separate emails with ; or ,"),
+        )
+        assertEquals("ถึง", thai.t("To"))
+        assertEquals("สร้าง PDF", thai.t("Create PDF"))
+        assertEquals(
+            "กรุณากรอกอีเมลอย่างน้อยหนึ่งรายการ",
+            thai.t("Enter at least one email address."),
+        )
+        assertEquals(
+            "กรุณากรอกอีเมลให้ถูกต้อง: not-an-email",
+            thai.t("Enter a valid email address: not-an-email"),
+        )
+        assertEquals(
+            "ไม่มีแอปอีเมลสำหรับส่งใบเสร็จ",
+            thai.t("No email app is available to send the receipt."),
+        )
+        assertEquals(
+            "ไม่สามารถสร้าง PDF ของใบเสร็จได้",
+            thai.t("The receipt PDF could not be created."),
+        )
+        assertEquals("ไฟล์ PDF ของใบเสร็จว่างเปล่า", thai.t("The receipt PDF is empty."))
+    }
+
+    @Test
     fun surroundingWhitespaceIsPreserved() {
         assertEquals("  ยกเลิก  ", thai.t("  Cancel  "))
         assertEquals("\nปิด\n", thai.t("\nClose\n"))

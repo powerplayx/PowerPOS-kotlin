@@ -4,11 +4,11 @@ A native Android, offline-first point-of-sale app rewritten in **Kotlin + Jetpac
 
 This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the Honor X7 test device; this app installs beside it as `com.powerpos.mobile.kotlin`.
 
-**Version:** 2.10.0 (versionCode 21000)<br>
-**APK:** [PowerPOS-kotlin-2.10.0-debug.apk](dist/PowerPOS-kotlin-2.10.0-debug.apk)<br>
-**SHA-256:** `ACA092FFA096C914FDB48A3743404C712FAAEFA44F7EEF0318EB7EF29BB67328`
+**Version:** 2.11.0 (versionCode 21100)<br>
+**APK:** [PowerPOS-kotlin-2.11.0-debug.apk](dist/PowerPOS-kotlin-2.11.0-debug.apk)<br>
+**SHA-256:** `C4EA76A2BD81394671FB10270D6B38580704EF362BEC248D51E4E015F6220691`
 
-**GitHub release:** [PowerPOS Kotlin 2.10.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.10.0)
+**GitHub release:** [PowerPOS Kotlin 2.11.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.11.0)
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
 
@@ -54,6 +54,10 @@ Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of
 |---|
 | ![Shop settings IMAGE BACKUP card showing Download/PowerPOS and the Back up images now button](docs/screenshots/image-backup.png) |
 
+| Email receipt recipients (Honor X7) |
+|---|
+| ![Email receipt dialog with three recipients separated by a semicolon and a comma, PDF hint and Create PDF button](docs/screenshots/email-receipt.png) |
+
 ## Demo accounts
 
 | Username | Password | Role |
@@ -78,7 +82,8 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Hold and resume** — hold a bill with a short note. Add-on snapshots are stored in the held bill. Resuming validates every product and selected add-on and restores the live add-on price.
 - **Checkout** — cash, card, QR / PromptPay, bank transfer and other. PromptPay QR payloads are generated locally (EMVCo TLV + CRC-16) with ZXing; no Play Services or network is used. The repository validates products, option ids, stock and prices again before writing the sale.
 - **Stock** — checkout decrements stock, records a stock movement and keeps stock aggregation correct when the same product appears on several add-on variants in one sale.
-- **Receipts** — 80 mm thermal and A4 paper choices, preview, copy, share, and Android print / PDF. The printed receipt is a self-contained HTML5 document (structured HTML and print CSS rendered off-screen by a WebView into Android's print framework); preview, copy and share stay plain text. Receipts include the selected add-on names and prices. The paper choice is remembered. When a shop logo is set, the receipt preview and printed HTML5 receipt show it. When a PromptPay ID is set, the receipt preview and HTML5 printout also include an offline-generated **PromptPay payment QR** for the sale total. Automatic end-of-print cutting is handled by the RawBT printer profile; see [Receipt printing and auto-cut](#receipt-printing-and-auto-cut).
+- **Receipts** — 80 mm thermal and A4 paper choices, preview, copy, text share, Android print / PDF and **Email PDF**. The printed receipt is a self-contained HTML5 document (structured HTML and print CSS rendered off-screen by a WebView into Android's print framework); preview, copy and text share stay plain text. Receipts include the selected add-on names and prices. The paper choice is remembered. When a shop logo is set, the receipt preview, printed HTML5 receipt and emailed PDF show it. When a PromptPay ID is set, the receipt preview, HTML5 printout and emailed PDF also include an offline-generated **PromptPay payment QR** for the sale total. Automatic end-of-print cutting is handled by the RawBT printer profile; see [Receipt printing and auto-cut](#receipt-printing-and-auto-cut).
+- **Email receipt PDF** — **Email PDF** in the receipt dialog renders the receipt as a real PDF in the selected 80 mm or A4 layout (shop logo, header, items, add-ons, totals, PromptPay QR, note and footer), then opens the device's default email app with the recipients, subject, body and PDF attached. Enter one or more recipients separated by `;` or `,`; addresses are trimmed, de-duplicated case-insensitively and validated before a PDF is created. The email app sends the message — PowerPOS stores no recipients or SMTP credentials and makes no email network request. If no default `mailto:` email app exists, Android's share sheet is used.
 - **Shop logo** — Administrators can upload a wide rectangular PNG or JPG (up to 12 MB) in **Shop settings** and remove it later. Images are validated, capped at 1200 px per side and stored as app-private PNGs. The logo appears on the sign-in screen, in the navigation drawer, in the receipt preview and in the printed receipt. The demo shop ships with a wide **PowerPOS Demo Shop** banner; the seed runs once per shop, so removing it stays removed. A shared-storage copy is kept at `Download/PowerPOS/shoplogo.png`.
 - **Image backup folder** — every product photo and the shop logo are mirrored to shared storage **Download/PowerPOS** so the folder can be zipped as a backup. Product photos keep their filenames and the logo is always `shoplogo.png`. Working images stay in private app storage; the shared copies are updated when images are added, replaced or removed, filled at app startup, and can be refreshed from **Shop settings → IMAGE BACKUP → Back up images now**. Android 10 and newer write through MediaStore without broad storage permission; Android 9 and older request storage access once.
 - **Sales** — today’s revenue, bill count and average bill, recent receipts with an **Add-ons** marker, receipt reopen, and CSV export.
@@ -89,7 +94,7 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Pending bills** — inspect the note, item lines and selected add-ons; resume or delete a held bill.
 - **GitHub auto-update** — checks the latest published GitHub Release at launch (this can be switched off under Shop settings → UPDATES) and on demand with **Check now**. It shows the newer version and release notes, downloads the release APK over HTTPS with progress, validates that it belongs to this app and has a newer versionCode, then opens Android’s package installer. Android requires the user to confirm the update and allow “Install unknown apps” for PowerPOS; updates are not silent.
 - **Shop settings** — shop identity and logo, receipt header/footer, currency, VAT, service charge, daily quota, negative-stock permission, PromptPay details, kitchen printer connection and label, image backup folder, dark theme.
-- **Offline storage** — SQLite database in app-private storage; product photos copied into `filesDir/products/` and mirrored to `Download/PowerPOS` for zip backup. Network permission is used by the updater and by the optional kitchen printer TCP connection. PromptPay QR generation and receipt rendering remain local; the kitchen printer is contacted directly over TCP.
+- **Offline storage** — SQLite database in app-private storage; product photos copied into `filesDir/products/` and mirrored to `Download/PowerPOS` for zip backup. Network permission is used by the updater and by the optional kitchen printer TCP connection. PromptPay QR generation, receipt rendering and emailed PDF generation remain local; the email app performs delivery, and the kitchen printer is contacted directly over TCP.
 
 ## Receipt printing and auto-cut
 
@@ -173,10 +178,13 @@ app/src/main/java/com/powerpos/mobile/
     KitchenPrinter.kt             Raw TCP sender, host parsing and one connect retry
     Receipt.kt                    Receipt paper choice and text formatter
     ReceiptHtml.kt                HTML5 receipt document, PromptPay QR and print CSS
+    EmailRecipients.kt            ;/, recipient-field parsing, de-duplication and validation
+    ReceiptEmail.kt               Email subject, body and PDF attachment filename
   ui/PosViewModel.kt              StateFlow app state, coroutine repository calls
   ui/AppRoot.kt                   Navigation drawer, top bar, snackbars, crash notice
   ui/components/                  Add-on sheet, cart (Send to kitchen), checkout,
                                   receipt dialog with QR preview, HTML5 receipt printer, dialogs
+  ui/components/ReceiptPdfWriter.kt  Native PdfDocument renderer for emailed receipts
   ui/screens/                     Login, Register, BarcodeScanner, Pending, Products,
                                   ProductEditor, CategoryManager, FolderImport, Sales,
                                   Reports, Settings
@@ -186,15 +194,15 @@ app/src/main/java/com/powerpos/mobile/
   ui/theme/Theme.kt               Light/dark Material 3 theme and Sarabun typography
   update/UpdateManager.kt         GitHub release check, version compare, APK download/verification
   ui/components/UpdateDialog.kt   Update prompt, progress and installer handoff
-app/src/main/res/xml/update_paths.xml   FileProvider cache path for the update APK
+app/src/main/res/xml/update_paths.xml   FileProvider cache paths for the update APK and receipt PDFs
 app/src/main/assets/              Seed archive, Sarabun fonts and the wide demo shop logo
-app/src/test/java/...             95 JUnit/Robolectric tests
+app/src/test/java/...             106 JUnit/Robolectric tests
 docs/ADDONS.md                    Add-on design notes
 docs/screenshots/                 Captured tablet screenshots
-dist/PowerPOS-kotlin-2.10.0-debug.apk
+dist/PowerPOS-kotlin-2.11.0-debug.apk
 ```
 
-The main source set is 47 Kotlin files (~14,200 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
+The main source set is 50 Kotlin files (~14,900 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose and emailed PDFs are drawn natively with Android's `PdfDocument`.
 
 ## Build
 
@@ -219,7 +227,7 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 
 Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tpro`), and the **Xiaomi Pad 5** (`mi5tablet`), as recorded in [AGENTS.md](AGENTS.md). The device passes recorded below cover all three designated devices.
 
-`testDebugUnitTest` runs 95 tests:
+`testDebugUnitTest` runs 106 tests:
 
 - `AddOnDomainTest` — option selection keys, deduplication, tier pricing, same/different combination merging, option editing and quantity merge, removed-option rejection, validation limits, tax/discount ordering.
 - `FolderImportTest` — PowerPOS-online-compatible filename parsing, stable auto barcodes, extra-underscore unit repair, invalid filenames, immediate-subfolder grouping and scan counts.
@@ -236,9 +244,11 @@ Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tp
 - `UtilitiesTest` — money rounding/formatting, photo filename parser, PromptPay CRC/payload, roles.
 - `ReceiptFormatterTest` — add-on names/prices and totals in receipts, tier labels, paper preference fallback.
 - `ReceiptHtmlTest` — HTML5 document structure, 80 mm/A4 classes, optional shop-logo embedding, PromptPay QR presence/omission and account-name escaping, receipt and add-on data, tier labels, escaping (including `<script>` and newlines), optional rows omitted.
+- `EmailRecipientsTest` — comma/semicolon/newline-separated recipients, trimming, case-insensitive de-duplication, invalid-address reporting and common malformed or overlong addresses.
+- `ReceiptEmailTest` — email subject and body text, attachment filename sanitization and fallback names.
 - `RepositoryIntegrationTest` — real SQLite via Robolectric: demo seed and login, one-time demo logo seeding, logo upload/normalization/replacement/removal, logo path scoping, add-on snapshots through hold/resume, deactivation of removed options, stale-option checkout rejection, live price refresh, stock aggregation, sale snapshots, receipts, reports, CSV, product/option CRUD and category reassignment.
 - `FolderImportRepositoryTest` — real SQLite and app-private photos via Robolectric: new and mapped categories, product creation, barcode/description matching, filename and image validation, update-stock on/off, stock movements, image replacement cleanup and negative-stock rules.
-- `AppStringsTest` — English pass-through, Thai navigation/action labels including the shop-logo, scanner, price-tier, kitchen-printer and image-backup controls, dynamic counts, kitchen-print messages with host names and image-backup messages, category-deletion warnings, unchanged user-entered names, preserved surrounding whitespace, and language-key fallback.
+- `AppStringsTest` — English pass-through, Thai navigation/action labels including the shop-logo, scanner, price-tier, kitchen-printer, image-backup and email-receipt controls, dynamic counts, kitchen-print messages with host names, image-backup and email-receipt messages including invalid-address errors, category-deletion warnings, unchanged user-entered names, preserved surrounding whitespace, and language-key fallback.
 - `UpdateManagerTest` — release version comparison, APK asset selection, release parsing, malformed/insecure payload rejection and download-size formatting.
 
 The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) from an installed 2.0.99 build: automatic discovery of the GitHub release, update dialog, HTTPS download, package/version verification, the Android “Install unknown apps” permission screen, return to the app, package-installer confirmation, and a successful in-place upgrade to 2.1.0 (versionCode 20100). The same Honor X7 pass covered its short landscape register, login, add-ons, cart, hold/resume, checkout, receipt, print preview, product editor, category manager, settings and drawer sign-out. No crashes were logged.
@@ -267,9 +277,11 @@ On 2027-01-01 the 2.9.0 build was installed in place on all three designated dev
 
 On 2027-01-01 the 2.10.0 build was installed in place on all three designated devices without clearing app data; the databases stayed at schema v7. On first launch each device copied its working images into shared storage, reaching 504 files in `Download/PowerPOS` on the Honor X7, Xiaomi Pad 5 and Mi 10T Pro: `shoplogo.png` plus 503 product photos whose filenames matched `filesDir/products/` and whose SHA-256 matched the private originals. On each device the shop logo was uploaded, replaced, removed and restored through the Settings image picker; the shared `shoplogo.png` followed every change (updated, deleted on removal, then matched the restored original), and the saved sale receipt preview showed the logo again. The temporary test logos and the original-logo backup files were removed from the devices' `Pictures` folders afterwards, while `Download/PowerPOS` was left populated as the feature's intended output. On the Honor X7 the **Back up images now** button first reported `All images are already in Download/PowerPOS.`, and after one shared product copy was deleted it restored it and reported `Images backed up to Download/PowerPOS · 1 new file.` The temporary Mi accessibility runner was removed. Sales, pending bills, active products, active categories and Pad Thai stock were unchanged at 3/2/1 sales, 0 held bills, 503 products, 27 categories and 33/34/35 stock on Honor X7/Pad 5/Mi 10T Pro. No PowerPOS crashes were logged.
 
-The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS; the 2.5.0, 2.6.0, 2.7.0, 2.8.0, 2.9.0 and 2.10.0 updates were installed in place with the same method. See [AGENTS.md](AGENTS.md).
+On 2027-01-01 the 2.11.0 build was installed in place on all three designated devices without clearing app data; the databases stayed at schema v7. On each device a saved receipt was opened and **Email PDF** was used with three recipients entered as `one@example.com;two@example.com,three@example.com`. The PDF was created locally and the email compose screen opened directly in the device's default mail app — Gmail on the Honor X7 and Xiaomi Pad 5, and Thunderbird on the Mi 10T Pro — with all three recipients (Honor and Pad chips; Mi showed `one@example.com, +2`), the receipt subject and body, and the attached `PowerPOS-<receiptNo>.pdf`. The cached PDFs were pulled and checked: the 80 mm output was one 227-point-wide page on each device (Honor X7 69,596 bytes, Pad 5 147,737 bytes, Mi 10T Pro 147,693 bytes) and the Honor X7 A4 output was one 595×842-point page; extracted text matched the receipt content and rendered pages showed the shop logo, header, items, add-ons, totals, Thai baht amounts and footer. A temporary PromptPay ID and account name on the Honor X7 produced the PromptPay QR, caption and account name in the emailed 80 mm PDF; those fields were then cleared. The Honor X7 invalid-address check displayed the translated Thai error, and the Mi 10T Pro rejected `not-an-email` without creating a new PDF. The Thai dialog title, To label, hint, buttons and error were checked on the Honor X7, then the interface was returned to English. Temporary Gmail drafts on the Honor/Pad account and the Thunderbird draft on the Mi were discarded, the Mi accessibility runner was removed and its simulated charger state was reset. Sales stayed at 3/2/1, pending bills at 0, active products at 503, active categories at 27 and Pad Thai stock at 33/34/35. No PowerPOS crashes were logged.
 
-The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, 2.2.0, 2.3.0, 2.4.1, 2.5.0, 2.6.0, 2.7.0, 2.8.0, 2.9.0 and 2.10.0 on 2027-01-01.
+The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS; the 2.5.0, 2.6.0, 2.7.0, 2.8.0, 2.9.0, 2.10.0 and 2.11.0 updates were installed in place with the same method. See [AGENTS.md](AGENTS.md).
+
+The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, 2.2.0, 2.3.0, 2.4.1, 2.5.0, 2.6.0, 2.7.0, 2.8.0, 2.9.0, 2.10.0 and 2.11.0 on 2027-01-01.
 
 ## Data
 
@@ -277,6 +289,7 @@ The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in
 - New tables/columns versus the Java mobile app (version 5): `product_options`, `sale_items.options_json`, and the kitchen printer settings on `shops` (`kitchen_printer_enabled`, `kitchen_printer_hosts`, `kitchen_printer_port`, `kitchen_printer_label`, `kitchen_printer_code_page`).
 - Product photos: `filesDir/products/` (working copies); mirrored to `Download/PowerPOS/` with the same filenames for zip backup.
 - Shop logo: `filesDir/shop/`, with its path in `shops.image_path`; the demo banner is seeded once for the demo shop; mirrored to `Download/PowerPOS/shoplogo.png`.
+- Email receipts: generated on demand as `cacheDir/receipts/PowerPOS-<receipt no>.pdf` and shared through the app's FileProvider. Recipients, email bodies and SMTP credentials are not stored; the device's email app sends the message. No database schema change.
 - Held bills: `pending_bills.items_json`, whose items now also carry `options: [{id,name,price}]`.
 - The schema has a v5 → v6 → v7 upgrade path, but this build uses a new application ID (`com.powerpos.mobile.kotlin`), so it does not read the original app’s private database. The original app and its data stay installed.
 
@@ -285,7 +298,7 @@ The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in
 This is a functional core rewrite with a complete add-on path, not a line-for-line port of every auxiliary screen in the Java app. Deliberately not included yet:
 
 - the MariaDB/PostgreSQL **Upgrade** sync, `settings.sync`, server photo upload and store ZIP export;
-- the order-removal log, separate-order mode, pre-bill printing and customer email;
+- the order-removal log, separate-order mode, pre-bill printing, and storing a customer email address on a sale or sending mail from the app itself (the receipt dialog can hand a PDF to the device's email app);
 - silent unattended updates — the app downloads and verifies the APK, but Android requires the user to confirm installation (and may show a Play Protect prompt);
 - full A4 invoice styling — A4 prints the same receipt content in a larger readable layout rather than the Java app’s multi-page invoice design.
 

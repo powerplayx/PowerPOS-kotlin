@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -24,18 +27,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import com.powerpos.mobile.ui.i18n.Text
 import com.powerpos.mobile.ui.i18n.LocalAppStrings
@@ -44,23 +51,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import com.powerpos.mobile.domain.EmailRecipients
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.PromptPay
+import com.powerpos.mobile.domain.ReceiptEmail
 import com.powerpos.mobile.domain.ReceiptFormatter
 import com.powerpos.mobile.domain.ReceiptPaper
 import com.powerpos.mobile.domain.SaleRecord
 import com.powerpos.mobile.ui.theme.Green
 import com.powerpos.mobile.ui.theme.GreenSoft
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Sale-complete receipt with paper choice, text copy, share and HTML5 printout via Android print/PDF. */
 @Composable
@@ -79,7 +95,78 @@ fun ReceiptDialog(
     }
     val strings = LocalAppStrings.current
 
+    var emailOpen by remember { mutableStateOf(false) }
+    var emailInput by remember { mutableStateOf("") }
+    var emailError by remember { mutableStateOf<String?>(null) }
+    var emailBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
     fun toast(message: String) = Toast.makeText(context, strings.t(message), Toast.LENGTH_SHORT).show()
+
+    fun launchEmail(addresses: List<String>, pdf: File) {
+        try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdf)
+            val message = ReceiptEmail.message(record)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_EMAIL, addresses.toTypedArray())
+                putExtra(Intent.EXTRA_SUBJECT, message.subject)
+                putExtra(Intent.EXTRA_TEXT, message.body)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri("Receipt PDF", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val mailto = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+            val mailPackage = runCatching {
+                context.packageManager
+                    .resolveActivity(mailto, PackageManager.MATCH_DEFAULT_ONLY)
+                    ?.activityInfo
+                    ?.packageName
+                    ?.takeUnless { it == "android" || it == context.packageName }
+            }.getOrNull()
+            if (mailPackage != null) {
+                try {
+                    context.startActivity(Intent(send).setPackage(mailPackage))
+                    return
+                } catch (_: Exception) {
+                    // Fall back to the share sheet if this app cannot open the PDF.
+                }
+            }
+            context.startActivity(Intent.createChooser(send, strings.t("Email receipt")))
+        } catch (exception: Exception) {
+            toast("No email app is available to send the receipt.")
+        }
+    }
+
+    fun submitEmail() {
+        if (emailBusy) return
+        val parsed = EmailRecipients.parse(emailInput)
+        val invalid = parsed.invalid.firstOrNull()
+        when {
+            invalid != null -> emailError = "Enter a valid email address: $invalid"
+            parsed.addresses.isEmpty() -> emailError = "Enter at least one email address."
+            else -> {
+                emailOpen = false
+                emailError = null
+                emailBusy = true
+                val addresses = parsed.addresses
+                val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
+                val pdf = File(directory, ReceiptEmail.fileName(record))
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching { ReceiptPdfWriter(context).write(record, paper, pdf) }
+                    }
+                    emailBusy = false
+                    if (result.isSuccess) {
+                        launchEmail(addresses, pdf)
+                    } else {
+                        pdf.delete()
+                        toast("The receipt PDF could not be created.")
+                    }
+                }
+            }
+        }
+    }
 
     val printer = remember(context, strings) {
         ReceiptHtmlPrinter(context) { message -> toast(message) }
@@ -232,6 +319,19 @@ fun ReceiptDialog(
                         horizontalArrangement = Arrangement.End,
                     ) {
                         TextButton(onClick = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Receipt ${record.receiptNo}")
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(share, "Share receipt")) }
+                                .onFailure { toast("No app available to share the receipt.") }
+                        }) {
+                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Share")
+                        }
+                        TextButton(onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("PowerPOS receipt", text))
                             toast("Receipt copied.")
@@ -246,22 +346,28 @@ fun ReceiptDialog(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            val share = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Receipt ${record.receiptNo}")
-                                putExtra(Intent.EXTRA_TEXT, text)
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(share, "Share receipt")) }
-                                .onFailure { toast("No app available to share the receipt.") }
+                            emailError = null
+                            emailOpen = true
                         },
+                        enabled = !emailBusy,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
                         shape = RoundedCornerShape(14.dp),
                     ) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Share")
+                        if (emailBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Preparing…", maxLines = 1)
+                        } else {
+                            Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Email PDF", maxLines = 1)
+                        }
                     }
                     Button(
                         onClick = {
@@ -278,6 +384,73 @@ fun ReceiptDialog(
                     }
                 }
             }
+            }
+        }
+    }
+
+    if (emailOpen) {
+        Dialog(
+            onDismissRequest = { if (!emailBusy) emailOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                    ) {
+                        Text("Email receipt", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = emailInput,
+                            onValueChange = {
+                                emailInput = it
+                                emailError = null
+                            },
+                            label = { Text("To") },
+                            placeholder = { Text("name@example.com, second@example.com") },
+                            supportingText = {
+                                Text(
+                                    emailError ?: "PDF attached · opens your email app · " +
+                                        "separate emails with ; or ,",
+                                )
+                            },
+                            isError = emailError != null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            maxLines = 4,
+                            enabled = !emailBusy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = { emailOpen = false },
+                                enabled = !emailBusy,
+                            ) { Text("Cancel") }
+                            Spacer(Modifier.width(8.dp))
+                            Button(onClick = { submitEmail() }) { Text("Create PDF") }
+                        }
+                    }
+                }
             }
         }
     }

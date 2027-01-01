@@ -400,6 +400,16 @@ internal object ThaiTranslations {
         "A4 sheet" to "กระดาษ A4",
         "Copy text" to "คัดลอกข้อความ",
         "Print / PDF" to "พิมพ์ / PDF",
+        "Email PDF" to "อีเมล PDF",
+        "Preparing…" to "กำลังเตรียม…",
+        "Email receipt" to "ส่งใบเสร็จทางอีเมล",
+        "PDF attached · opens your email app · separate emails with ; or ," to "แนบ PDF · เปิดแอปอีเมล · คั่นอีเมลหลายรายการด้วย ; หรือ ,",
+        "To" to "ถึง",
+        "Create PDF" to "สร้าง PDF",
+        "Enter at least one email address." to "กรุณากรอกอีเมลอย่างน้อยหนึ่งรายการ",
+        "No email app is available to send the receipt." to "ไม่มีแอปอีเมลสำหรับส่งใบเสร็จ",
+        "The receipt PDF could not be created." to "ไม่สามารถสร้าง PDF ของใบเสร็จได้",
+        "The receipt PDF is empty." to "ไฟล์ PDF ของใบเสร็จว่างเปล่า",
         "Receipt copied." to "คัดลอกใบเสร็จแล้ว",
         "No app available to share the receipt." to "ไม่มีแอปสำหรับแชร์ใบเสร็จ",
         "Close receipt" to "ปิดใบเสร็จ",
@@ -651,6 +661,9 @@ internal object ThaiTranslations {
         },
         Rule(Regex("""^Images backed up to Download/PowerPOS · (\d+) new files?\.$""")) { m ->
             "สำรองรูปภาพไปยัง Download/PowerPOS แล้ว · ไฟล์ใหม่ ${m.groupValues[1]}"
+        },
+        Rule(Regex("""^Enter a valid email address: (.+)$""")) { m ->
+            "กรุณากรอกอีเมลให้ถูกต้อง: ${m.groupValues[1]}"
         },
         Rule(Regex("""^An add-on for "(.+)" is no longer available\.$""")) { m ->
             "ส่วนเสริมสำหรับ \"${m.groupValues[1]}\" ไม่มีจำหน่ายแล้ว"
