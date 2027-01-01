@@ -20,6 +20,7 @@ import com.powerpos.mobile.domain.FolderImportParsed
 import com.powerpos.mobile.domain.FolderImportReport
 import com.powerpos.mobile.domain.FolderImportScan
 import com.powerpos.mobile.domain.ImageParser
+import com.powerpos.mobile.domain.KitchenPrinter
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.OptionDraft
 import com.powerpos.mobile.domain.OptionRules
@@ -59,8 +60,8 @@ import java.util.zip.ZipInputStream
 private const val MAX_FOLDER_IMPORT_BYTES = 12 * 1024 * 1024
 
 /**
- * Offline SQLite store for PowerPOS. Schema version 6 adds product add-ons and
- * option snapshots on sale lines; version 5 databases are upgraded in place.
+ * Offline SQLite store for PowerPOS. Schema version 7 adds kitchen printer
+ * settings; older databases are upgraded in place.
  */
 class PosRepository(context: Context) {
     private val appContext = context.applicationContext
@@ -127,6 +128,25 @@ class PosRepository(context: Context) {
         require(!(logoBytes != null && removeLogo)) {
             "Choose a new logo or remove the current one, not both."
         }
+        val kitchenHosts = KitchenPrinter.parseHosts(shop.kitchenPrinterHosts)
+        require(shop.kitchenPrinterPort in 1..65535) {
+            "Kitchen printer port must be a whole number between 1 and 65535."
+        }
+        require(shop.kitchenPrinterCodePage in 0..255) {
+            "Thai code page must be a whole number between 0 and 255."
+        }
+        require(!KitchenPrinter.hasInvalidHost(kitchenHosts)) {
+            "Enter only printer IP addresses or hostnames, separated by commas or semicolons."
+        }
+        if (shop.kitchenPrinterEnabled) {
+            require(kitchenHosts.isNotEmpty()) {
+                "Enter at least one kitchen printer IP address or hostname."
+            }
+        }
+        val kitchenLabel = shop.kitchenPrinterLabel.trim().ifEmpty { KitchenPrinter.DEFAULT_LABEL }
+        require(kitchenLabel.length <= KitchenPrinter.MAX_LABEL_LENGTH) {
+            "Printer label must be 32 characters or fewer."
+        }
         val existing = getShop()?.takeIf { it.id == shop.id }
             ?: throw IllegalArgumentException("This shop is not available.")
         var newLogo: File? = null
@@ -151,6 +171,11 @@ class PosRepository(context: Context) {
             put("promptpay_id", shop.promptPayId.trim())
             put("promptpay_name", shop.promptPayName.trim())
             put("image_path", logoPath)
+            put("kitchen_printer_enabled", if (shop.kitchenPrinterEnabled) 1 else 0)
+            put("kitchen_printer_hosts", kitchenHosts.joinToString(", "))
+            put("kitchen_printer_port", shop.kitchenPrinterPort)
+            put("kitchen_printer_label", kitchenLabel)
+            put("kitchen_printer_code_page", shop.kitchenPrinterCodePage)
             put("updated_at", now())
         }
         try {
@@ -1772,9 +1797,14 @@ class PosRepository(context: Context) {
         serviceChargePercent = c.dbl("service_charge_percent"),
         dailyBillQuota = c.dbl("daily_bill_quota").toInt(),
         promptPayId = c.text("promptpay_id"),
-        promptPayName = c.text("promptpay_name"),
-        imagePath = c.text("image_path"),
-    )
+            promptPayName = c.text("promptpay_name"),
+            imagePath = c.text("image_path"),
+            kitchenPrinterEnabled = c.dbl("kitchen_printer_enabled") != 0.0,
+            kitchenPrinterHosts = c.text("kitchen_printer_hosts"),
+            kitchenPrinterPort = c.dbl("kitchen_printer_port").toInt(),
+            kitchenPrinterLabel = c.text("kitchen_printer_label"),
+            kitchenPrinterCodePage = c.dbl("kitchen_printer_code_page").toInt(),
+        )
 
     private fun mapUser(c: Cursor): User = User(
         id = c.long("id"),
@@ -1949,12 +1979,19 @@ class PosRepository(context: Context) {
                 }
                 db.execSQL("UPDATE app_meta SET value = '2' WHERE key = 'schema_version'")
             }
+            if (oldVersion < 7) {
+                db.execSQL("ALTER TABLE shops ADD COLUMN kitchen_printer_enabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE shops ADD COLUMN kitchen_printer_hosts TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE shops ADD COLUMN kitchen_printer_port INTEGER NOT NULL DEFAULT 9100")
+                db.execSQL("ALTER TABLE shops ADD COLUMN kitchen_printer_label TEXT NOT NULL DEFAULT 'Kitchen'")
+                db.execSQL("ALTER TABLE shops ADD COLUMN kitchen_printer_code_page INTEGER NOT NULL DEFAULT 20")
+            }
         }
     }
 
     companion object {
         const val DB_NAME = "powerpos.db"
-        const val DB_VERSION = 6
+        const val DB_VERSION = 7
         private const val META_DEMO_LOGO_SEEDED = "demo_shop_logo_seeded"
 
         private const val PRODUCT_OPTIONS_TABLE =
@@ -1972,7 +2009,10 @@ class PosRepository(context: Context) {
                 allow_negative_stock INTEGER NOT NULL DEFAULT 0, separate_order INTEGER NOT NULL DEFAULT 0, vat_percent REAL NOT NULL DEFAULT 0,
                 service_charge_percent REAL NOT NULL DEFAULT 0, daily_bill_quota INTEGER NOT NULL DEFAULT 1000,
                 promptpay_id TEXT NOT NULL DEFAULT '', promptpay_name TEXT NOT NULL DEFAULT '',
-                image_path TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                image_path TEXT NOT NULL DEFAULT '', kitchen_printer_enabled INTEGER NOT NULL DEFAULT 0,
+                kitchen_printer_hosts TEXT NOT NULL DEFAULT '', kitchen_printer_port INTEGER NOT NULL DEFAULT 9100,
+                kitchen_printer_label TEXT NOT NULL DEFAULT 'Kitchen', kitchen_printer_code_page INTEGER NOT NULL DEFAULT 20,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
                 name TEXT NOT NULL, slug TEXT NOT NULL, color TEXT NOT NULL DEFAULT '#FF5A2A',

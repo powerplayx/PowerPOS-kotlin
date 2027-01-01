@@ -49,11 +49,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.powerpos.mobile.domain.Money
+import com.powerpos.mobile.domain.PromptPay
 import com.powerpos.mobile.domain.ReceiptFormatter
 import com.powerpos.mobile.domain.ReceiptPaper
 import com.powerpos.mobile.domain.SaleRecord
@@ -72,6 +74,9 @@ fun ReceiptDialog(
     val currency = record.shop?.currencySymbol ?: "฿"
     val text = remember(record, paper) { ReceiptFormatter.text(record) }
     val logoPath = record.shop?.imagePath.orEmpty()
+    val promptPayPayload = remember(record.shop?.promptPayId, record.total) {
+        PromptPay.buildPayload(record.shop?.promptPayId, record.total)
+    }
     val strings = LocalAppStrings.current
 
     fun toast(message: String) = Toast.makeText(context, strings.t(message), Toast.LENGTH_SHORT).show()
@@ -196,6 +201,30 @@ fun ReceiptDialog(
                                     .horizontalScroll(rememberScrollState())
                                     .padding(14.dp),
                             )
+                            if (promptPayPayload != null) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    QrCode(payload = promptPayPayload, modifier = Modifier.size(126.dp))
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "PromptPay",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    val accountName = record.shop?.promptPayName.orEmpty()
+                                    if (accountName.isNotBlank()) {
+                                        Text(
+                                            accountName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     Row(

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.data.ShopLogo
+import com.powerpos.mobile.domain.KitchenPrinter
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.PromptPay
 import com.powerpos.mobile.domain.PriceTier
@@ -98,6 +100,11 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
     var negativeStock by remember(shop.id) { mutableStateOf(shop.allowNegativeStock) }
     var promptPayId by remember(shop.id) { mutableStateOf(shop.promptPayId) }
     var promptPayName by remember(shop.id) { mutableStateOf(shop.promptPayName) }
+    var kitchenEnabled by remember(shop.id) { mutableStateOf(shop.kitchenPrinterEnabled) }
+    var kitchenHosts by remember(shop.id) { mutableStateOf(shop.kitchenPrinterHosts) }
+    var kitchenPort by remember(shop.id) { mutableStateOf(shop.kitchenPrinterPort.toString()) }
+    var kitchenLabel by remember(shop.id) { mutableStateOf(shop.kitchenPrinterLabel) }
+    var kitchenCodePage by remember(shop.id) { mutableStateOf(shop.kitchenPrinterCodePage.toString()) }
     var logoBytes by remember(shop.id) { mutableStateOf<ByteArray?>(null) }
     var removeLogo by remember(shop.id) { mutableStateOf(false) }
     var logoBusy by remember { mutableStateOf(false) }
@@ -376,6 +383,83 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
             }
 
             SettingsCard(
+                icon = Icons.Outlined.Print,
+                title = "KITCHEN PRINTER",
+                modifier = Modifier.padding(top = 12.dp),
+            ) {
+                SettingSwitch(
+                    title = "Enable kitchen printing",
+                    body = "Shows a Send to kitchen button in the open order. It prints the current items and leaves the sale and stock unchanged.",
+                    checked = kitchenEnabled,
+                    enabled = isAdmin,
+                    onChange = { kitchenEnabled = it; error = null },
+                )
+                SettingsField(
+                    "Printer IP address(es) or hostname(s)",
+                    kitchenHosts,
+                    { kitchenHosts = it; error = null },
+                    enabled = isAdmin,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Separate multiple printers with commas or semicolons. Repeated hosts print extra copies.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsField(
+                        "Port",
+                        kitchenPort,
+                        { kitchenPort = it; error = null },
+                        enabled = isAdmin,
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SettingsField(
+                        "Thai code page",
+                        kitchenCodePage,
+                        { kitchenCodePage = it; error = null },
+                        enabled = isAdmin,
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                SettingsField(
+                    "Printer label",
+                    kitchenLabel,
+                    { kitchenLabel = it; error = null },
+                    enabled = isAdmin,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Text-only ESC/POS over raw TCP. Page 20 is Thai character code 42 on most 80 mm printers; change it only if Thai text prints incorrectly. No logos or images are sent to the kitchen printer.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (!isAdmin || saving || state.kitchenPrinting) return@OutlinedButton
+                        error = null
+                        viewModel.printKitchenTest(kitchenHosts, kitchenPort, kitchenLabel, kitchenCodePage)
+                    },
+                    enabled = isAdmin && !saving && !state.kitchenPrinting,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (state.kitchenPrinting) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Sending…")
+                    } else {
+                        Icon(Icons.Outlined.Print, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Test print")
+                    }
+                }
+            }
+
+            SettingsCard(
                 icon = Icons.Outlined.SystemUpdate,
                 title = "UPDATES",
                 modifier = Modifier.padding(top = 12.dp),
@@ -549,6 +633,26 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                             if (promptPayId.isNotBlank() && PromptPay.parse(promptPayId) == null) {
                                 throw IllegalArgumentException("Enter a valid PromptPay phone number, 13-digit national ID or 15-digit e-wallet ID.")
                             }
+                            val kitchenHostsList = KitchenPrinter.parseHosts(kitchenHosts)
+                            if (KitchenPrinter.hasInvalidHost(kitchenHostsList)) {
+                                throw IllegalArgumentException("Enter only printer IP addresses or hostnames, separated by commas or semicolons.")
+                            }
+                            val kitchenPortValue = kitchenPort.trim().toIntOrNull()
+                                ?: throw IllegalArgumentException("Kitchen printer port must be a whole number between 1 and 65535.")
+                            if (kitchenPortValue !in 1..65535) {
+                                throw IllegalArgumentException("Kitchen printer port must be a whole number between 1 and 65535.")
+                            }
+                            val kitchenCodePageValue = kitchenCodePage.trim().toIntOrNull()
+                                ?: throw IllegalArgumentException("Thai code page must be a whole number between 0 and 255.")
+                            if (kitchenCodePageValue !in 0..255) {
+                                throw IllegalArgumentException("Thai code page must be a whole number between 0 and 255.")
+                            }
+                            if (kitchenEnabled && kitchenHostsList.isEmpty()) {
+                                throw IllegalArgumentException("Enter at least one kitchen printer IP address or hostname.")
+                            }
+                            if (kitchenLabel.trim().length > KitchenPrinter.MAX_LABEL_LENGTH) {
+                                throw IllegalArgumentException("Printer label must be 32 characters or fewer.")
+                            }
                             saving = true
                             val update = shop.copy(
                                 name = name.trim(),
@@ -564,6 +668,11 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                                 allowNegativeStock = negativeStock,
                                 promptPayId = promptPayId.trim(),
                                 promptPayName = promptPayName.trim(),
+                                kitchenPrinterEnabled = kitchenEnabled,
+                                kitchenPrinterHosts = kitchenHostsList.joinToString(", "),
+                                kitchenPrinterPort = kitchenPortValue,
+                                kitchenPrinterLabel = kitchenLabel.trim().ifBlank { KitchenPrinter.DEFAULT_LABEL },
+                                kitchenPrinterCodePage = kitchenCodePageValue,
                             )
                             viewModel.saveShop(update, logoBytes, removeLogo) { result ->
                                 saving = false

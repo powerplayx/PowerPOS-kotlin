@@ -20,6 +20,11 @@ data class Shop(
     val promptPayId: String = "",
     val promptPayName: String = "",
     val imagePath: String = "",
+    val kitchenPrinterEnabled: Boolean = false,
+    val kitchenPrinterHosts: String = "",
+    val kitchenPrinterPort: Int = 9100,
+    val kitchenPrinterLabel: String = "Kitchen",
+    val kitchenPrinterCodePage: Int = 20,
 )
 
 data class User(

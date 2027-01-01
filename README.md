@@ -4,11 +4,11 @@ A native Android, offline-first point-of-sale app rewritten in **Kotlin + Jetpac
 
 This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the Honor X7 test device; this app installs beside it as `com.powerpos.mobile.kotlin`.
 
-**Version:** 2.8.0 (versionCode 20800)<br>
-**APK:** [PowerPOS-kotlin-2.8.0-debug.apk](dist/PowerPOS-kotlin-2.8.0-debug.apk)<br>
-**SHA-256:** `1E16AA58A9F5C8F17E163F3FC1362D5D147F08914D97721A7306282BF3003833`
+**Version:** 2.9.0 (versionCode 20900)<br>
+**APK:** [PowerPOS-kotlin-2.9.0-debug.apk](dist/PowerPOS-kotlin-2.9.0-debug.apk)<br>
+**SHA-256:** `DF78E35D9C3FDAB1DAA128B06966AF8AA6284540880E268381A01CDBA4229ED8`
 
-**GitHub release:** [PowerPOS Kotlin 2.8.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.8.0)
+**GitHub release:** [PowerPOS Kotlin 2.9.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.9.0)
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
 
@@ -16,7 +16,7 @@ The APK is built and signed with the local debug key. Replace it with a private 
 
 ## Screenshots
 
-Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of the three designated test devices, except the product scanner screenshot, which was captured on the **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13). The third device is the **Xiaomi Mi 10T Pro** (`mi10tpro`, model `M2007J3SG`, Android 12); see [AGENTS.md](AGENTS.md) for the testing rules.
+Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of the three designated test devices, except the product scanner, kitchen order and PromptPay receipt-preview screenshots, which were captured on the **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13). The third device is the **Xiaomi Mi 10T Pro** (`mi10tpro`, model `M2007J3SG`, Android 12); see [AGENTS.md](AGENTS.md) for the testing rules.
 
 | Register and fixed cart | Add-on chooser | Receipt with add-ons |
 |---|---|---|
@@ -42,6 +42,14 @@ Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of
 |---|
 | ![Product editor showing the Walk-in, Member and VIP price fields](docs/screenshots/price-tiers.png) |
 
+| Kitchen printer settings (Honor X7) | Send to kitchen (Xiaomi Pad 5) |
+|---|---|
+| ![Shop settings Kitchen printer card with enable switch, printer host, port, Thai code page and label](docs/screenshots/kitchen-printer.png) | ![Current order with quantity 2 Pad Thai and Extra peanuts, Send to kitchen button and Kitchen ticket sent message](docs/screenshots/kitchen-order.png) |
+
+| PromptPay QR in the receipt preview (Xiaomi Pad 5) | HTML5 receipt in Android's print dialog (Honor X7) |
+|---|---|
+| ![Receipt preview with the shop logo, totals, PromptPay QR code and account name](docs/screenshots/receipt-qr.png) | ![Android print preview of the HTML5 receipt with shop logo and PromptPay QR on one 80 mm page](docs/screenshots/receipt-print.png) |
+
 ## Demo accounts
 
 | Username | Password | Role |
@@ -50,7 +58,7 @@ Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of
 | `manager` | `manager123` | Manager |
 | `cashier` | `cashier123` | Cashier |
 
-The first launch creates the local SQLite database, the 27-product demo menu with photos, and 16 demo add-ons across eight products. The shop works offline; network access is only used for GitHub release checks and update downloads.
+The first launch creates the local SQLite database, the 27-product demo menu with photos, and 16 demo add-ons across eight products. The shop works offline; network access is used for GitHub release checks and update downloads, and for the optional kitchen printer TCP connection.
 
 ## What it does
 
@@ -61,11 +69,12 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Barcode and QR scanner** — The register's scan button opens a full-screen back-camera scanner and adds the matching active product, or opens its add-ons. The product editor has the same scan button inside its Barcode field. Decoding is local (CameraX frames and ZXing; no Play Services or network) for QR, Data Matrix, Code 128/39/93, Codabar, EAN-13/8, UPC-A/E and ITF. Scanned text is trimmed and matched case-insensitively against product barcodes; QR payloads are treated as product-code text. A result with no product returns to the register with the code in a message. A flashlight control appears when the camera has one, and **Enter code manually** stays available when camera permission is denied or the camera cannot start.
 - **Add-ons** — products with options open a “Choose add-ons” sheet. Tick any combination; the unit price updates immediately. Options stack on the selected **Walk-in**, **Member** or **VIP** price. Free options show as “Free”.
 - **Cart** — add-ons appear under each line with their extra price. A product with a different add-on combination is a separate line; re-adding the same combination increases that line. Tap **Add-ons** on a line to edit it, or tap the quantity to type an exact amount.
+- **Kitchen printer** — Administrators can enable a network kitchen printer in **Shop settings** with one or more IP addresses or hostnames, a TCP port (default 9100), a ticket label and a Thai code page (default 20). The open order shows **Send to kitchen**, which sends the current items, add-ons, units and order note as a **text-only ESC/POS** ticket over raw TCP. Printing does not complete the sale, change stock or clear the cart, and multiple hosts receive separate copies. A dropped first connection is retried once before any bytes are written. No logo, prices or raster images are sent to the kitchen printer.
 - **Pricing** — subtotal, manager discount, service charge, VAT at every stage, **Walk-in**, **Member** and **VIP** price tiers, and cash received/change. **Member** and **VIP** fall back to **Walk-in** when set to 0. Discounts are calculated before service charge and VAT. The numeric tier values and database columns stay unchanged; only the labels were renamed.
 - **Hold and resume** — hold a bill with a short note. Add-on snapshots are stored in the held bill. Resuming validates every product and selected add-on and restores the live add-on price.
 - **Checkout** — cash, card, QR / PromptPay, bank transfer and other. PromptPay QR payloads are generated locally (EMVCo TLV + CRC-16) with ZXing; no Play Services or network is used. The repository validates products, option ids, stock and prices again before writing the sale.
 - **Stock** — checkout decrements stock, records a stock movement and keeps stock aggregation correct when the same product appears on several add-on variants in one sale.
-- **Receipts** — 80 mm thermal and A4 paper choices, preview, copy, share, and Android print / PDF. The printed receipt is a self-contained HTML5 document (structured HTML and print CSS rendered off-screen by a WebView into Android's print framework); preview, copy and share stay plain text. Receipts include the selected add-on names and prices. The paper choice is remembered. When a shop logo is set, the receipt preview and printed HTML5 receipt show it. Automatic end-of-print cutting is handled by the RawBT printer profile; see [Receipt printing and auto-cut](#receipt-printing-and-auto-cut).
+- **Receipts** — 80 mm thermal and A4 paper choices, preview, copy, share, and Android print / PDF. The printed receipt is a self-contained HTML5 document (structured HTML and print CSS rendered off-screen by a WebView into Android's print framework); preview, copy and share stay plain text. Receipts include the selected add-on names and prices. The paper choice is remembered. When a shop logo is set, the receipt preview and printed HTML5 receipt show it. When a PromptPay ID is set, the receipt preview and HTML5 printout also include an offline-generated **PromptPay payment QR** for the sale total. Automatic end-of-print cutting is handled by the RawBT printer profile; see [Receipt printing and auto-cut](#receipt-printing-and-auto-cut).
 - **Shop logo** — Administrators can upload a wide rectangular PNG or JPG (up to 12 MB) in **Shop settings** and remove it later. Images are validated, capped at 1200 px per side and stored as app-private PNGs. The logo appears on the sign-in screen, in the navigation drawer, in the receipt preview and in the printed receipt. The demo shop ships with a wide **PowerPOS Demo Shop** banner; the seed runs once per shop, so removing it stays removed.
 - **Sales** — today’s revenue, bill count and average bill, recent receipts with an **Add-ons** marker, receipt reopen, and CSV export.
 - **Reports** — today / last 7 days / this month; revenue, items, average bill, items with add-ons and add-on item revenue; takings breakdown; daily bars, payment mix, top products and low-stock list.
@@ -74,12 +83,12 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Categories** — add or rename categories, choose a tab colour, or delete them. Deleting a category permanently removes every product assigned to it (active or inactive), the products' add-ons and their stored photos. Sale receipts, reports, held-bill records and stock movement history are kept. A photo still shared with another product is kept.
 - **Pending bills** — inspect the note, item lines and selected add-ons; resume or delete a held bill.
 - **GitHub auto-update** — checks the latest published GitHub Release at launch (this can be switched off under Shop settings → UPDATES) and on demand with **Check now**. It shows the newer version and release notes, downloads the release APK over HTTPS with progress, validates that it belongs to this app and has a newer versionCode, then opens Android’s package installer. Android requires the user to confirm the update and allow “Install unknown apps” for PowerPOS; updates are not silent.
-- **Shop settings** — shop identity and logo, receipt header/footer, currency, VAT, service charge, daily quota, negative-stock permission, PromptPay details, dark theme.
-- **Offline storage** — SQLite database in app-private storage; product photos copied into `filesDir/products/`. Network permission is used only by the updater.
+- **Shop settings** — shop identity and logo, receipt header/footer, currency, VAT, service charge, daily quota, negative-stock permission, PromptPay details, kitchen printer connection and label, dark theme.
+- **Offline storage** — SQLite database in app-private storage; product photos copied into `filesDir/products/`. Network permission is used by the updater and by the optional kitchen printer TCP connection. PromptPay QR generation and receipt rendering remain local; the kitchen printer is contacted directly over TCP.
 
 ## Receipt printing and auto-cut
 
-PowerPOS sends the HTML5 receipt to Android's print framework, which produces a PDF for RawBT. RawBT's Xprinter 80 mm print service converts that PDF to ESC/POS raster data and emits the cut at the end of the job; PowerPOS does not send ESC/POS bytes itself.
+PowerPOS sends the HTML5 customer receipt to Android's print framework, which produces a PDF for RawBT. RawBT's Xprinter 80 mm print service converts that PDF to ESC/POS raster data and emits the cut at the end of the job; PowerPOS does not send ESC/POS bytes for a customer receipt. The separate kitchen-printer path does send text-only ESC/POS directly over TCP; see [Kitchen printing](#kitchen-printing-text-only-escpos-over-tcp).
 
 With RawBT 7.1.2 and the Xprinter 80 mm profile:
 
@@ -89,6 +98,14 @@ With RawBT 7.1.2 and the Xprinter 80 mm profile:
 4. In PowerPOS open the receipt, choose **Print / PDF**, select **Xprinter 80mm**, and print.
 
 These are device-local RawBT settings, not PowerPOS preferences. Reapply them after reinstalling RawBT or recreating the printer profile.
+
+## Kitchen printing (text-only ESC/POS over TCP)
+
+Administrators configure **KITCHEN PRINTER** in **Shop settings**. The card has an enable switch, one or more printer IP addresses or hostnames separated by commas or semicolons, a raw TCP port (default `9100`), a ticket label (default `Kitchen`) and a Thai code page (default `20`). Empty host entries are ignored and repeated hosts are kept, so entering the same printer twice prints two copies. **Test print** uses the fields currently on screen without saving them; it prints a small ticket that includes Thai test text. **Send to kitchen** appears in the open order when kitchen printing is enabled, and the result is shown inline under the button—the cart stays open and its items are not changed.
+
+The kitchen ticket is generated locally and written directly to each host's TCP port. It contains the ticket label, shop name, a `K-YYMMDD-HHMMSS` reference, time, the active order/table note, and each item's quantity, description, add-ons and unit. It does not include prices, totals, logos or images. The payload uses ESC/POS text commands only: printer initialize, character-code selection, bold and double-size header, line feed, five-line feed and a partial cut. Text is encoded as TIS-620; English and Thai therefore work on one ticket. Code page `20` is Thai character code 42 on most 80 mm printers—if Thai characters print incorrectly, set the code page from the printer manual (some models use 20–26 or 96). There is no raster (`GS v 0`), bit-image or logo command in the kitchen payload.
+
+Sending the ticket does not complete a sale, change stock, write a sale record or alter the cart. If a connection attempt fails, PowerPOS retries the connect once after 600 ms **before any bytes are written**; a connection that was established and then fails while writing is not retried, so a delivered ticket is not duplicated. Unreachable hosts are named in the inline result, and any hosts that succeeded still print. The printer must be powered on and reachable from the Android device over the configured TCP port.
 
 ## GitHub releases and in-app updates
 
@@ -132,7 +149,7 @@ app/src/main/java/com/powerpos/mobile/
   MainActivity.kt                 Compose entry activity
   BarcodeScannerActivity.kt       Full-window camera scanner; returns a code or manual-entry result
   PowerPosApp.kt                  Application, repository owner, last-crash file
-  data/PosRepository.kt           SQLite schema v6, seed, demo logo, auth, products,
+  data/PosRepository.kt           SQLite schema v7, seed, demo logo, auth, products,
                                   options, holds, resume, checkout, reports, CSV
   data/ShopLogo.kt               Logo storage, validation, normalization and receipt data URIs
   data/FolderTreeReader.kt        Storage Access Framework folder-tree reader
@@ -145,12 +162,15 @@ app/src/main/java/com/powerpos/mobile/
     ImageParser.kt                PHP/Java-compatible photo filename parser
     FolderImport.kt               Folder filename repair, scan, report models
     PromptPay.kt                  EMVCo PromptPay payload and CRC-16
+    QrSvg.kt                      Inline SVG QR code for the HTML5 receipt
+    KitchenTicket.kt              Text-only ESC/POS kitchen ticket builder and wrapping
+    KitchenPrinter.kt             Raw TCP sender, host parsing and one connect retry
     Receipt.kt                    Receipt paper choice and text formatter
-    ReceiptHtml.kt                HTML5 receipt document and print CSS
+    ReceiptHtml.kt                HTML5 receipt document, PromptPay QR and print CSS
   ui/PosViewModel.kt              StateFlow app state, coroutine repository calls
   ui/AppRoot.kt                   Navigation drawer, top bar, snackbars, crash notice
-  ui/components/                  Add-on sheet, cart, checkout, receipt dialog and
-                                  HTML5 receipt printer, dialogs
+  ui/components/                  Add-on sheet, cart (Send to kitchen), checkout,
+                                  receipt dialog with QR preview, HTML5 receipt printer, dialogs
   ui/screens/                     Login, Register, BarcodeScanner, Pending, Products,
                                   ProductEditor, CategoryManager, FolderImport, Sales,
                                   Reports, Settings
@@ -162,13 +182,13 @@ app/src/main/java/com/powerpos/mobile/
   ui/components/UpdateDialog.kt   Update prompt, progress and installer handoff
 app/src/main/res/xml/update_paths.xml   FileProvider cache path for the update APK
 app/src/main/assets/              Seed archive, Sarabun fonts and the wide demo shop logo
-app/src/test/java/...             67 JUnit/Robolectric tests
+app/src/test/java/...             86 JUnit/Robolectric tests
 docs/ADDONS.md                    Add-on design notes
 docs/screenshots/                 Captured tablet screenshots
-dist/PowerPOS-kotlin-2.8.0-debug.apk
+dist/PowerPOS-kotlin-2.9.0-debug.apk
 ```
 
-The main source set is 43 Kotlin files (~13,200 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
+The main source set is 46 Kotlin files (~13,900 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
 
 ## Build
 
@@ -193,20 +213,24 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 
 Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tpro`), and the **Xiaomi Pad 5** (`mi5tablet`), as recorded in [AGENTS.md](AGENTS.md). The device passes recorded below cover all three designated devices.
 
-`testDebugUnitTest` runs 67 tests:
+`testDebugUnitTest` runs 86 tests:
 
 - `AddOnDomainTest` — option selection keys, deduplication, tier pricing, same/different combination merging, option editing and quantity merge, removed-option rejection, validation limits, tax/discount ordering.
 - `FolderImportTest` — PowerPOS-online-compatible filename parsing, stable auto barcodes, extra-underscore unit repair, invalid filenames, immediate-subfolder grouping and scan counts.
 - `BarcodeDecoderTest` — QR, Data Matrix, Code 128/39/93, EAN-13/8, UPC-A/E and ITF decoding, including quarter-turned camera frames.
 - `ProductCodeTest` — stored barcode validity, trimmed case-insensitive lookup and message summarization.
 - `PriceTierTest` — numeric tier values map to the Walk-in, Member and VIP labels, and unknown tiers fall back to Walk-in.
+- `KitchenTicketTest` — text-only ESC/POS payload, Thai TIS-620 text, item/option/unit layout, column wrapping that keeps Thai combining marks attached, partial cut, configurable code page and no raster/image commands.
+- `KitchenPrinterTest` — comma/semicolon host parsing with duplicate preservation, invalid host rejection, exact raw TCP payload delivery, refused-connection reporting and the single pre-write connect retry.
+- `QrSvgTest` — self-contained SVG output, ZXing decoding of the generated matrix, including the PromptPay payload generated for a sale amount.
+- `KitchenPrinterRepositoryTest` — real SQLite/Robolectric kitchen-printer defaults, persistence and normalization, plus invalid host, port, code page and label rejection.
 - `CategoryRepositoryTest` — real SQLite/Robolectric category add/edit/delete, removal of active and inactive products, add-ons and app-private photos, retention of a shared photo, and preservation of sale history after its product is deleted.
 - `UtilitiesTest` — money rounding/formatting, photo filename parser, PromptPay CRC/payload, roles.
 - `ReceiptFormatterTest` — add-on names/prices and totals in receipts, tier labels, paper preference fallback.
-- `ReceiptHtmlTest` — HTML5 document structure, 80 mm/A4 classes, optional shop-logo embedding, receipt and add-on data, tier labels, escaping (including `<script>` and newlines), optional rows omitted.
+- `ReceiptHtmlTest` — HTML5 document structure, 80 mm/A4 classes, optional shop-logo embedding, PromptPay QR presence/omission and account-name escaping, receipt and add-on data, tier labels, escaping (including `<script>` and newlines), optional rows omitted.
 - `RepositoryIntegrationTest` — real SQLite via Robolectric: demo seed and login, one-time demo logo seeding, logo upload/normalization/replacement/removal, logo path scoping, add-on snapshots through hold/resume, deactivation of removed options, stale-option checkout rejection, live price refresh, stock aggregation, sale snapshots, receipts, reports, CSV, product/option CRUD and category reassignment.
 - `FolderImportRepositoryTest` — real SQLite and app-private photos via Robolectric: new and mapped categories, product creation, barcode/description matching, filename and image validation, update-stock on/off, stock movements, image replacement cleanup and negative-stock rules.
-- `AppStringsTest` — English pass-through, Thai navigation/action labels including the shop-logo, scanner and price-tier controls, dynamic counts and messages including category-deletion warnings, unchanged user-entered names, preserved surrounding whitespace, and language-key fallback.
+- `AppStringsTest` — English pass-through, Thai navigation/action labels including the shop-logo, scanner, price-tier and kitchen-printer controls, dynamic counts and kitchen-print messages including host names, category-deletion warnings, unchanged user-entered names, preserved surrounding whitespace, and language-key fallback.
 - `UpdateManagerTest` — release version comparison, APK asset selection, release parsing, malformed/insecure payload rejection and download-size formatting.
 
 The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) from an installed 2.0.99 build: automatic discovery of the GitHub release, update dialog, HTTPS download, package/version verification, the Android “Install unknown apps” permission screen, return to the app, package-installer confirmation, and a successful in-place upgrade to 2.1.0 (versionCode 20100). The same Honor X7 pass covered its short landscape register, login, add-ons, cart, hold/resume, checkout, receipt, print preview, product editor, category manager, settings and drawer sign-out. No crashes were logged.
@@ -231,9 +255,11 @@ On 2027-01-01 the 2.7.0 build was installed in place on all three designated dev
 
 On 2027-01-01 the 2.8.0 build was installed in place on all three designated devices without clearing app data. On each device, the product editor showed the **Walk-in**, **Member** and **VIP** price fields and the fallback note, the product catalogue showed **Walk-in** prices, the register cart exposed **Walk-in / Member / VIP** tier chips, the drawer showed `Administrator · Walk-in`, and an existing sale receipt showed `Price:   Walk-in`. On the Honor X7 the Pad Thai add-on sheet read “…and to the Walk-in price.” and a temporary held bill for Table 4 showed the **Walk-in** pill in Pending bills before it was deleted. The temporary cart and held bill were removed; sales stayed at 3 (Honor X7), 2 (Xiaomi Pad 5) and 1 (Xiaomi Mi 10T Pro), with no held bills left. No PowerPOS crashes were logged.
 
-The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS; the 2.5.0, 2.6.0, 2.7.0 and 2.8.0 updates were installed in place with the same method. See [AGENTS.md](AGENTS.md).
+On 2027-01-01 the 2.9.0 build was installed in place on all three designated devices without clearing app data; the existing databases upgraded to schema v7 with the kitchen printer disabled by default. A temporary configuration for an 80 mm network ESC/POS printer and a temporary PromptPay ID/account name were saved on each device. On the Honor X7 and Xiaomi Pad 5 the kitchen **Test print** and **Send to kitchen** were used; on the Mi 10T Pro both were used through the accessibility helper. Each cart contained two Pad Thai with Extra peanuts and stayed open after sending, with the inline `Kitchen ticket sent · 1 printer.` message. Kitchen printing did not change the catalogue or sales: the Pad Thai stock stayed at 33/34/35, active products stayed at 503, sales stayed at 3/2/1 and held bills stayed at 0 on Honor X7/Pad 5/Mi 10T Pro. A saved receipt on each device showed the PromptPay QR and account name in the preview, and **Print / PDF** opened Android's print dialog with the one-page HTML5 receipt containing the shop logo, QR, account name and footer. The pre-final pass observed the network printer drop the first connection on the Pad 5 and Mi 10T Pro; the final build retries a failed connect once before writing any bytes. The temporary kitchen printer and PromptPay details were removed afterwards: all three shops are back to kitchen printing disabled, blank hosts and blank PromptPay fields. No PowerPOS crashes were logged.
 
-The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, 2.2.0, 2.3.0, 2.4.1, 2.5.0, 2.6.0, 2.7.0 and 2.8.0 on 2027-01-01.
+The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS; the 2.5.0, 2.6.0, 2.7.0, 2.8.0 and 2.9.0 updates were installed in place with the same method. See [AGENTS.md](AGENTS.md).
+
+The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, 2.2.0, 2.3.0, 2.4.1, 2.5.0, 2.6.0, 2.7.0, 2.8.0 and 2.9.0 on 2027-01-01.
 
 ## Data
 

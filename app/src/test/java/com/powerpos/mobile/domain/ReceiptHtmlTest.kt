@@ -59,6 +59,7 @@ class ReceiptHtmlTest {
         assertTrue(html.contains("Table 4"))
         assertTrue(html.contains("Thank you"))
         assertFalse(html.contains("null"))
+        assertFalse(html.contains("class=\"receipt-qr\""))
     }
 
     @Test fun htmlReceiptPriceTierUsesCustomerLabel() {
@@ -86,6 +87,32 @@ class ReceiptHtmlTest {
         assertTrue(html.contains(".receipt-a4 .receipt-logo { max-width: 64mm; max-height: 22mm; }"))
         assertTrue(html.indexOf("<img class=\"receipt-logo\"") < html.indexOf("<h1 class=\"shop-line\""))
         assertFalse(ReceiptHtml.document(sale, ReceiptPaper.EIGHTY_MM).contains("<img class=\"receipt-logo\""))
+    }
+
+    @Test fun promptPayQrAppearsAfterTheTotalsWhenPromptPayIsConfigured() {
+        val qrShop = shop.copy(promptPayId = "0812345678", promptPayName = "PowerPOS Demo Shop")
+        val html = ReceiptHtml.document(sale.copy(shop = qrShop), ReceiptPaper.EIGHTY_MM)
+        assertTrue(html.contains("class=\"receipt-qr\""))
+        assertTrue(html.contains("<svg class=\"receipt-qr-code\""))
+        assertTrue(html.contains("<div class=\"qr-caption\">PromptPay</div>"))
+        assertTrue(html.contains("<div class=\"qr-account\">PowerPOS Demo Shop</div>"))
+        assertTrue(html.contains(".receipt-qr svg { display: block; width: 34mm; height: 34mm;"))
+        assertTrue(html.indexOf("class=\"receipt-qr\"") > html.indexOf("class=\"totals\""))
+        assertTrue(html.indexOf("class=\"receipt-qr\"") < html.indexOf("<strong>Note:</strong>"))
+    }
+
+    @Test fun qrIsOmittedWithoutAValidPromptPayAccountOrPositiveTotal() {
+        val zeroTotal = sale.copy(total = 0.0, shop = shop.copy(promptPayId = "0812345678"))
+        assertFalse(ReceiptHtml.document(zeroTotal, ReceiptPaper.EIGHTY_MM).contains("class=\"receipt-qr\""))
+        val invalidAccount = sale.copy(shop = shop.copy(promptPayId = "not-a-promptpay-id"))
+        assertFalse(ReceiptHtml.document(invalidAccount, ReceiptPaper.EIGHTY_MM).contains("class=\"receipt-qr\""))
+    }
+
+    @Test fun promptPayAccountNameIsEscapedInTheQrBlock() {
+        val qrShop = shop.copy(promptPayId = "0812345678", promptPayName = "Cafe & <b>")
+        val html = ReceiptHtml.document(sale.copy(shop = qrShop), ReceiptPaper.A4)
+        assertTrue(html.contains("<div class=\"qr-account\">Cafe &amp; &lt;b&gt;</div>"))
+        assertTrue(html.contains("class=\"receipt receipt-a4\""))
     }
 
     @Test fun userSuppliedTextIsEscapedAndLineBreaksArePreserved() {

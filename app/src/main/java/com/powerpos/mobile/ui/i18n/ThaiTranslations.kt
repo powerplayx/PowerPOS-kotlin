@@ -306,6 +306,28 @@ internal object ThaiTranslations {
         "PromptPay phone, national ID or e-wallet ID" to "เบอร์ PromptPay เลขบัตรประชาชน หรือ ID e-wallet",
         "Account name (shown beside QR)" to "ชื่อบัญชี (แสดงข้าง QR)",
         "Accepted examples: 0812345678, +66 81 234 5678, a 13-digit national ID or a 15-digit e-wallet ID. The QR is built and scanned offline." to "ตัวอย่างที่ใช้ได้: 0812345678, +66 81 234 5678 เลขบัตรประชาชน 13 หลัก หรือ ID e-wallet 15 หลัก QR ถูกสร้างและสแกนแบบออฟไลน์",
+        "KITCHEN PRINTER" to "เครื่องพิมพ์ครัว",
+        "Enable kitchen printing" to "เปิดใช้การพิมพ์ครัว",
+        "Shows a Send to kitchen button in the open order. It prints the current items and leaves the sale and stock unchanged." to "แสดงปุ่มส่งไปครัวในรายการที่เปิดอยู่ ปุ่มนี้พิมพ์รายการปัจจุบันโดยไม่ปิดการขายและไม่เปลี่ยนสต็อก",
+        "Printer IP address(es) or hostname(s)" to "ที่อยู่ IP หรือชื่อโฮสต์ของเครื่องพิมพ์",
+        "Separate multiple printers with commas or semicolons. Repeated hosts print extra copies." to "คั่นเครื่องพิมพ์หลายเครื่องด้วยจุลภาคหรือเซมิโคลอน การใส่โฮสต์ซ้ำจะพิมพ์สำเนาเพิ่ม",
+        "Port" to "พอร์ต",
+        "Thai code page" to "รหัสหน้ารหัสอักขระไทย",
+        "Printer label" to "ป้ายชื่อเครื่องพิมพ์",
+        "Text-only ESC/POS over raw TCP. Page 20 is Thai character code 42 on most 80 mm printers; change it only if Thai text prints incorrectly. No logos or images are sent to the kitchen printer." to "ส่งข้อความ ESC/POS แบบข้อความล้วนผ่าน raw TCP หน้า 20 คือ Thai character code 42 บนเครื่องพิมพ์ 80 มม. ส่วนใหญ่ เปลี่ยนเฉพาะเมื่อข้อความไทยพิมพ์ผิดเท่านั้น ไม่มีการส่งโลโก้หรือรูปภาพไปยังเครื่องพิมพ์ครัว",
+        "Test print" to "ทดสอบพิมพ์",
+        "Send to kitchen" to "ส่งไปครัว",
+        "Sending…" to "กำลังส่ง…",
+        "There are no items to send to the kitchen." to "ไม่มีรายการที่จะส่งไปครัว",
+        "Enable kitchen printing in Shop settings first." to "เปิดใช้การพิมพ์ครัวในการตั้งค่าร้านก่อน",
+        "A kitchen ticket is already being sent." to "กำลังส่งตั๋วครัวอยู่แล้ว",
+        "The kitchen ticket could not be built." to "ไม่สามารถสร้างตั๋วครัวได้",
+        "Kitchen print failed." to "พิมพ์ครัวไม่สำเร็จ",
+        "Enter at least one kitchen printer IP address or hostname." to "กรอกที่อยู่ IP หรือชื่อโฮสต์ของเครื่องพิมพ์ครัวอย่างน้อยหนึ่งรายการ",
+        "Enter only printer IP addresses or hostnames, separated by commas or semicolons." to "กรอกเฉพาะที่อยู่ IP หรือชื่อโฮสต์ของเครื่องพิมพ์ คั่นด้วยจุลภาคหรือเซมิโคลอน",
+        "Kitchen printer port must be a whole number between 1 and 65535." to "พอร์ตเครื่องพิมพ์ครัวต้องเป็นจำนวนเต็มระหว่าง 1 ถึง 65535",
+        "Thai code page must be a whole number between 0 and 255." to "รหัสหน้ารหัสอักขระไทยต้องเป็นจำนวนเต็มระหว่าง 0 ถึง 255",
+        "Printer label must be 32 characters or fewer." to "ป้ายชื่อเครื่องพิมพ์ต้องไม่เกิน 32 ตัวอักษร",
         "UPDATES" to "อัปเดต",
         "Installed version" to "เวอร์ชันที่ติดตั้ง",
         "Check GitHub at launch" to "ตรวจสอบ GitHub เมื่อเปิดแอป",
@@ -611,6 +633,15 @@ internal object ThaiTranslations {
             "คุณใช้เวอร์ชันล่าสุดแล้ว (${m.groupValues[1]})"
         },
         Rule(Regex("""^Sale (.+) completed\.$""")) { m -> "การขาย ${m.groupValues[1]} เสร็จสิ้น" },
+        Rule(Regex("""^Kitchen ticket sent · (\d+) printers?\.$""")) { m ->
+            "ส่งตั๋วครัวแล้ว · ${m.groupValues[1]} เครื่องพิมพ์"
+        },
+        Rule(Regex("""^Kitchen ticket sent to (\d+) of (\d+) printers\. Could not reach (.+)\.$""")) { m ->
+            "ส่งตั๋วครัวแล้ว ${m.groupValues[1]} จาก ${m.groupValues[2]} เครื่องพิมพ์ ติดต่อ ${m.groupValues[3]} ไม่ได้"
+        },
+        Rule(Regex("""^Kitchen print failed\. Could not reach (.+)\.$""")) { m ->
+            "พิมพ์ครัวไม่สำเร็จ ติดต่อ ${m.groupValues[1]} ไม่ได้"
+        },
         Rule(Regex("""^An add-on for "(.+)" is no longer available\.$""")) { m ->
             "ส่วนเสริมสำหรับ \"${m.groupValues[1]}\" ไม่มีจำหน่ายแล้ว"
         },

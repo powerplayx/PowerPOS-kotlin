@@ -112,6 +112,38 @@ class AppStringsTest {
     }
 
     @Test
+    fun thaiTranslatesKitchenPrinterLabelsAndMessages() {
+        assertEquals("เครื่องพิมพ์ครัว", thai.t("KITCHEN PRINTER"))
+        assertEquals("เปิดใช้การพิมพ์ครัว", thai.t("Enable kitchen printing"))
+        assertEquals("ส่งไปครัว", thai.t("Send to kitchen"))
+        assertEquals("ทดสอบพิมพ์", thai.t("Test print"))
+        assertEquals("พอร์ต", thai.t("Port"))
+        assertEquals("ป้ายชื่อเครื่องพิมพ์", thai.t("Printer label"))
+        assertEquals("กำลังส่ง…", thai.t("Sending…"))
+        assertEquals(
+            "กรอกที่อยู่ IP หรือชื่อโฮสต์ของเครื่องพิมพ์ครัวอย่างน้อยหนึ่งรายการ",
+            thai.t("Enter at least one kitchen printer IP address or hostname."),
+        )
+        assertEquals(
+            "พอร์ตเครื่องพิมพ์ครัวต้องเป็นจำนวนเต็มระหว่าง 1 ถึง 65535",
+            thai.t("Kitchen printer port must be a whole number between 1 and 65535."),
+        )
+        assertEquals("ไม่มีรายการที่จะส่งไปครัว", thai.t("There are no items to send to the kitchen."))
+        assertEquals("ไม่สามารถสร้างตั๋วครัวได้", thai.t("The kitchen ticket could not be built."))
+        assertEquals("ส่งตั๋วครัวแล้ว · 2 เครื่องพิมพ์", thai.t("Kitchen ticket sent · 2 printers."))
+        assertEquals("ส่งตั๋วครัวแล้ว · 1 เครื่องพิมพ์", thai.t("Kitchen ticket sent · 1 printer."))
+        assertEquals(
+            "ส่งตั๋วครัวแล้ว 1 จาก 2 เครื่องพิมพ์ ติดต่อ 192.168.1.23 ไม่ได้",
+            thai.t("Kitchen ticket sent to 1 of 2 printers. Could not reach 192.168.1.23."),
+        )
+        assertEquals(
+            "พิมพ์ครัวไม่สำเร็จ ติดต่อ 192.168.1.23 ไม่ได้",
+            thai.t("Kitchen print failed. Could not reach 192.168.1.23."),
+        )
+        assertEquals("พิมพ์ครัวไม่สำเร็จ", thai.t("Kitchen print failed."))
+    }
+
+    @Test
     fun surroundingWhitespaceIsPreserved() {
         assertEquals("  ยกเลิก  ", thai.t("  Cancel  "))
         assertEquals("\nปิด\n", thai.t("\nClose\n"))

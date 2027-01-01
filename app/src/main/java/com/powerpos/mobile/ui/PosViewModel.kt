@@ -17,6 +17,11 @@ import com.powerpos.mobile.domain.CategoryDeleteResult
 import com.powerpos.mobile.domain.DayStats
 import com.powerpos.mobile.domain.FolderImportReport
 import com.powerpos.mobile.domain.FolderImportScan
+import com.powerpos.mobile.domain.KitchenPrintResult
+import com.powerpos.mobile.domain.KitchenPrinter
+import com.powerpos.mobile.domain.KitchenTicket
+import com.powerpos.mobile.domain.KitchenTicketFormatter
+import com.powerpos.mobile.domain.KitchenTicketLine
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.OptionDraft
 import com.powerpos.mobile.domain.OptionRules
@@ -48,6 +53,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 enum class MainSection(val title: String) {
@@ -96,6 +102,8 @@ data class AppUiState(
     val tier: Int = 1,
     val discount: Double = 0.0,
     val activeOrderNote: String = "",
+    val kitchenPrinting: Boolean = false,
+    val kitchenMessage: String? = null,
     val categoryFilter: Long? = null,
     val searchQuery: String = "",
     val report: ShopReport? = null,
@@ -257,6 +265,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     cart = emptyList(),
                     discount = 0.0,
                     activeOrderNote = "",
+                    kitchenMessage = null,
                     categoryFilter = null,
                     searchQuery = "",
                     receipt = null,
@@ -274,6 +283,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 cart = emptyList(),
                 discount = 0.0,
                 activeOrderNote = "",
+                kitchenMessage = null,
                 section = MainSection.REGISTER,
                 receipt = null,
                 report = null,
@@ -321,7 +331,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         try {
-            _state.update { it.copy(cart = CartEngine.add(it.cart, product, options, qty)) }
+            _state.update { it.copy(cart = CartEngine.add(it.cart, product, options, qty), kitchenMessage = null) }
         } catch (exception: IllegalArgumentException) {
             _events.tryEmit(exception.message ?: "The item could not be added.")
         }
@@ -348,7 +358,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         changed = CartEngine.setQuantity(changed, target.lineId, desired)
                     }
                 }
-                current.copy(cart = changed)
+                current.copy(cart = changed, kitchenMessage = null)
             }
         } catch (exception: IllegalArgumentException) {
             _events.tryEmit(exception.message ?: "The add-ons could not be changed.")
@@ -370,17 +380,17 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setQuantity(lineId: String, qty: Double) {
-        _state.update { it.copy(cart = CartEngine.setQuantity(it.cart, lineId, qty)) }
+        _state.update { it.copy(cart = CartEngine.setQuantity(it.cart, lineId, qty), kitchenMessage = null) }
         clampDiscount()
     }
 
     fun removeLine(lineId: String) {
-        _state.update { it.copy(cart = CartEngine.remove(it.cart, lineId)) }
+        _state.update { it.copy(cart = CartEngine.remove(it.cart, lineId), kitchenMessage = null) }
         clampDiscount()
     }
 
     fun clearCart() {
-        _state.update { it.copy(cart = emptyList(), discount = 0.0, activeOrderNote = "") }
+        _state.update { it.copy(cart = emptyList(), discount = 0.0, activeOrderNote = "", kitchenMessage = null) }
     }
 
     fun setTier(tier: Int) {
@@ -417,7 +427,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     repo.holdBill(shop.id, user.id, current.tier, current.cart, current.discount, note)
                 }
                 _state.update {
-                    it.copy(cart = emptyList(), discount = 0.0, activeOrderNote = "")
+                    it.copy(cart = emptyList(), discount = 0.0, activeOrderNote = "", kitchenMessage = null)
                 }
                 _events.tryEmit("Bill held. Resume it from Pending bills.")
                 refreshData()
@@ -438,6 +448,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         tier = bill.priceTier,
                         discount = bill.discount,
                         activeOrderNote = bill.note,
+                        kitchenMessage = null,
                         section = MainSection.REGISTER,
                     )
                 }
@@ -480,6 +491,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         cart = emptyList(),
                         discount = 0.0,
                         activeOrderNote = "",
+                        kitchenMessage = null,
                         receipt = sale,
                     )
                 }
@@ -503,6 +515,169 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissReceipt() = _state.update { it.copy(receipt = null) }
+
+    // --------------------------------------------------------- kitchen printer ---
+
+    /** Sends the open order to the configured kitchen printer without changing stock or sales. */
+    fun printKitchen() {
+        val current = _state.value
+        val shop = current.shop ?: return
+        if (!shop.kitchenPrinterEnabled) {
+            kitchenNotice("Enable kitchen printing in Shop settings first.")
+            return
+        }
+        if (current.cart.isEmpty()) {
+            kitchenNotice("There are no items to send to the kitchen.")
+            return
+        }
+        val hosts = KitchenPrinter.parseHosts(shop.kitchenPrinterHosts)
+        if (hosts.isEmpty()) {
+            kitchenNotice("Enter at least one kitchen printer IP address or hostname.")
+            return
+        }
+        if (KitchenPrinter.hasInvalidHost(hosts)) {
+            kitchenNotice("Enter only printer IP addresses or hostnames, separated by commas or semicolons.")
+            return
+        }
+        val label = shop.kitchenPrinterLabel.trim().ifEmpty { KitchenPrinter.DEFAULT_LABEL }
+        if (label.length > KitchenPrinter.MAX_LABEL_LENGTH) {
+            kitchenNotice("Printer label must be 32 characters or fewer.")
+            return
+        }
+        if (current.kitchenPrinting) {
+            kitchenNotice("A kitchen ticket is already being sent.")
+            return
+        }
+        val now = System.currentTimeMillis()
+        val ticket = KitchenTicket(
+            items = current.cart.map { line ->
+                KitchenTicketLine(
+                    description = line.product.description,
+                    qty = line.qty,
+                    unit = line.product.unit,
+                    options = line.options.map { it.name },
+                )
+            },
+            label = label,
+            shopName = shop.name,
+            reference = "K-" + SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date(now)),
+            time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(now)),
+            note = current.activeOrderNote,
+            codePage = shop.kitchenPrinterCodePage,
+            printedAt = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(now)),
+        )
+        val payload = try {
+            KitchenTicketFormatter.escPos(ticket)
+        } catch (exception: Exception) {
+            kitchenNotice(exception.message ?: "The kitchen ticket could not be built.")
+            return
+        }
+        sendKitchenPayload(hosts, shop.kitchenPrinterPort, payload, inline = true)
+    }
+
+    /** Tests the printer fields currently shown in Shop settings without saving them. */
+    fun printKitchenTest(hostsRaw: String, portRaw: String, labelRaw: String, codePageRaw: String) {
+        val current = _state.value
+        val shop = current.shop ?: return
+        if (current.user?.isAdmin != true) {
+            _events.tryEmit("Only an Administrator can change shop settings.")
+            return
+        }
+        val hosts = KitchenPrinter.parseHosts(hostsRaw)
+        if (hosts.isEmpty()) {
+            _events.tryEmit("Enter at least one kitchen printer IP address or hostname.")
+            return
+        }
+        if (KitchenPrinter.hasInvalidHost(hosts)) {
+            _events.tryEmit("Enter only printer IP addresses or hostnames, separated by commas or semicolons.")
+            return
+        }
+        val port = portRaw.trim().toIntOrNull()
+        if (port == null || port !in 1..65535) {
+            _events.tryEmit("Kitchen printer port must be a whole number between 1 and 65535.")
+            return
+        }
+        val codePage = codePageRaw.trim().toIntOrNull()
+        if (codePage == null || codePage !in 0..255) {
+            _events.tryEmit("Thai code page must be a whole number between 0 and 255.")
+            return
+        }
+        val label = labelRaw.trim().ifEmpty { KitchenPrinter.DEFAULT_LABEL }
+        if (label.length > KitchenPrinter.MAX_LABEL_LENGTH) {
+            _events.tryEmit("Printer label must be 32 characters or fewer.")
+            return
+        }
+        if (current.kitchenPrinting) {
+            _events.tryEmit("A kitchen ticket is already being sent.")
+            return
+        }
+        val now = System.currentTimeMillis()
+        val ticket = KitchenTicket(
+            items = listOf(
+                KitchenTicketLine(
+                    description = "Test print",
+                    qty = 1.0,
+                    options = listOf("ทดสอบภาษาไทย"),
+                ),
+            ),
+            label = label,
+            shopName = shop.name,
+            reference = "TEST",
+            time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(now)),
+            note = "Kitchen printer connection test",
+            codePage = codePage,
+            printedAt = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(now)),
+        )
+        val payload = try {
+            KitchenTicketFormatter.escPos(ticket)
+        } catch (exception: Exception) {
+            _events.tryEmit(exception.message ?: "The kitchen ticket could not be built.")
+            return
+        }
+        sendKitchenPayload(hosts, port, payload, inline = false)
+    }
+
+    private fun sendKitchenPayload(hosts: List<String>, port: Int, payload: ByteArray, inline: Boolean) {
+        _state.update { it.copy(kitchenPrinting = true, kitchenMessage = if (inline) null else it.kitchenMessage) }
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    KitchenPrinter.send(hosts, port, payload)
+                }
+                val message = kitchenPrintMessage(result)
+                if (inline) {
+                    kitchenNotice(message)
+                } else {
+                    _events.tryEmit(message)
+                }
+            } catch (exception: Exception) {
+                val message = exception.message ?: "Kitchen print failed."
+                if (inline) {
+                    kitchenNotice(message)
+                } else {
+                    _events.tryEmit(message)
+                }
+            } finally {
+                _state.update { it.copy(kitchenPrinting = false) }
+            }
+        }
+    }
+
+    private fun kitchenNotice(message: String) {
+        _state.update { it.copy(kitchenMessage = message) }
+    }
+
+    private fun kitchenPrintMessage(result: KitchenPrintResult): String {
+        val failed = result.failedHosts.joinToString(", ")
+        return when {
+            result.sent == result.total && result.failedHosts.isEmpty() ->
+                "Kitchen ticket sent · ${result.sent} printer${if (result.sent == 1) "" else "s"}."
+            result.sent == 0 ->
+                "Kitchen print failed. Could not reach $failed."
+            else ->
+                "Kitchen ticket sent to ${result.sent} of ${result.total} printers. Could not reach $failed."
+        }
+    }
 
     // -------------------------------------------------------------- management ---
 

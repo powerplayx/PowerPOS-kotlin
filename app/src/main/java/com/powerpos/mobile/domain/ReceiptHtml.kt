@@ -10,6 +10,8 @@ object ReceiptHtml {
         val symbol = shop.currencySymbol.ifBlank { "฿" }
         val header = shop.receiptHeader.ifBlank { shop.name }
         val logo = logoDataUri?.takeIf { it.isNotBlank() }
+        val qrSvg = PromptPay.buildPayload(shop.promptPayId, record.total)
+            ?.let { payload -> runCatching { QrSvg.forContent(payload) }.getOrNull() }
         val paperClass = if (paper == ReceiptPaper.A4) "receipt-a4" else "receipt-80mm"
         val title = "PowerPOS receipt ${record.receiptNo}".trim()
 
@@ -35,6 +37,11 @@ object ReceiptHtml {
             appendLine("    .receipt-logo { display: block; margin: 0 auto 2.4mm; height: auto; object-fit: contain; }")
             appendLine("    .receipt-80mm .receipt-logo { max-width: 44mm; max-height: 15mm; }")
             appendLine("    .receipt-a4 .receipt-logo { max-width: 64mm; max-height: 22mm; }")
+            appendLine("    .receipt-qr { margin: 3mm auto 1mm; text-align: center; page-break-inside: avoid; }")
+            appendLine("    .receipt-qr svg { display: block; width: 34mm; height: 34mm; margin: 0 auto 1mm; }")
+            appendLine("    .receipt-a4 .receipt-qr svg { width: 42mm; height: 42mm; }")
+            appendLine("    .qr-caption { font-size: 0.95em; font-weight: 700; }")
+            appendLine("    .qr-account { font-size: 0.9em; overflow-wrap: anywhere; }")
             appendLine("    h1 { margin: 0 0 1mm; font-size: 1.35em; line-height: 1.25; font-weight: 700; }")
             appendLine("    header .shop-line { margin-top: 0.6mm; font-size: 0.95em; }")
             appendLine("    .rule { border-top: 1px dashed #000; margin: 2mm 0; }")
@@ -114,6 +121,15 @@ object ReceiptHtml {
             }
             appendLine("      </tbody>")
             appendLine("    </table>")
+            if (qrSvg != null) {
+                appendLine("    <div class=\"receipt-qr\">")
+                appendLine("      $qrSvg")
+                appendLine("      <div class=\"qr-caption\">PromptPay</div>")
+                if (shop.promptPayName.isNotBlank()) {
+                    appendLine("      <div class=\"qr-account\">${multiline(shop.promptPayName)}</div>")
+                }
+                appendLine("    </div>")
+            }
             if (record.note.isNotBlank()) {
                 appendLine("    <div class=\"note\"><strong>Note:</strong> ${multiline(record.note)}</div>")
             }
