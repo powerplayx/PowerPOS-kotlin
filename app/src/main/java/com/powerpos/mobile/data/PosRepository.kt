@@ -44,6 +44,7 @@ import com.powerpos.mobile.domain.SaleRecord
 import com.powerpos.mobile.domain.SaleSummary
 import com.powerpos.mobile.domain.Shop
 import com.powerpos.mobile.domain.ShopReport
+import com.powerpos.mobile.domain.SelfOrderLink
 import com.powerpos.mobile.domain.Totals
 import com.powerpos.mobile.domain.User
 import org.json.JSONArray
@@ -157,6 +158,7 @@ class PosRepository(
         require(kitchenLabel.length <= KitchenPrinter.MAX_LABEL_LENGTH) {
             "Printer label must be 32 characters or fewer."
         }
+        val selfOrderUrl = SelfOrderLink.normalize(shop.selfOrderUrl)
         val existing = getShop()?.takeIf { it.id == shop.id }
             ?: throw IllegalArgumentException("This shop is not available.")
         var newLogo: File? = null
@@ -186,6 +188,7 @@ class PosRepository(
             put("kitchen_printer_port", shop.kitchenPrinterPort)
             put("kitchen_printer_label", kitchenLabel)
             put("kitchen_printer_code_page", shop.kitchenPrinterCodePage)
+            put("self_order_url", selfOrderUrl)
             put("updated_at", now())
         }
         try {
@@ -1916,6 +1919,7 @@ class PosRepository(
             kitchenPrinterPort = c.dbl("kitchen_printer_port").toInt(),
             kitchenPrinterLabel = c.text("kitchen_printer_label"),
             kitchenPrinterCodePage = c.dbl("kitchen_printer_code_page").toInt(),
+            selfOrderUrl = c.text("self_order_url"),
         )
 
     private fun mapUser(c: Cursor): User = User(
@@ -2098,12 +2102,15 @@ class PosRepository(
                 db.execSQL("ALTER TABLE shops ADD COLUMN kitchen_printer_label TEXT NOT NULL DEFAULT 'Kitchen'")
                 db.execSQL("ALTER TABLE shops ADD COLUMN kitchen_printer_code_page INTEGER NOT NULL DEFAULT 20")
             }
+            if (oldVersion < 8) {
+                db.execSQL("ALTER TABLE shops ADD COLUMN self_order_url TEXT NOT NULL DEFAULT ''")
+            }
         }
     }
 
     companion object {
         const val DB_NAME = "powerpos.db"
-        const val DB_VERSION = 7
+        const val DB_VERSION = 8
         private const val META_DEMO_LOGO_SEEDED = "demo_shop_logo_seeded"
 
         private const val PRODUCT_OPTIONS_TABLE =
@@ -2124,6 +2131,7 @@ class PosRepository(
                 image_path TEXT NOT NULL DEFAULT '', kitchen_printer_enabled INTEGER NOT NULL DEFAULT 0,
                 kitchen_printer_hosts TEXT NOT NULL DEFAULT '', kitchen_printer_port INTEGER NOT NULL DEFAULT 9100,
                 kitchen_printer_label TEXT NOT NULL DEFAULT 'Kitchen', kitchen_printer_code_page INTEGER NOT NULL DEFAULT 20,
+                self_order_url TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,

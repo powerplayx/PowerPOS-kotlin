@@ -33,6 +33,7 @@ class ShopSettingsBackupTest {
             dailyBillQuota = 250,
             promptPayId = "0812345678",
             promptPayName = "บัญชีทดสอบ",
+            selfOrderUrl = "https://shop.example/PowerPOS/self-order.php?t=test-token",
             imagePath = "/data/user/0/app/files/shop/logo.png",
             kitchenPrinterEnabled = true,
             kitchenPrinterHosts = "10.0.0.5; 10.0.0.6, 10.0.0.5",
@@ -63,6 +64,7 @@ class ShopSettingsBackupTest {
         assertEquals(250, json.getInt("daily_bill_quota"))
         assertEquals("0812345678", json.getString("promptpay_id"))
         assertEquals("บัญชีทดสอบ", json.getString("promptpay_name"))
+        assertEquals("https://shop.example/PowerPOS/self-order.php?t=test-token", json.getString("self_order_url"))
         assertEquals("shoplogo.png", json.getString("logo_file"))
 
         val kitchen = json.getJSONObject("kitchen_printer")

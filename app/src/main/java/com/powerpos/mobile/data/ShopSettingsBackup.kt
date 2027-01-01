@@ -34,6 +34,7 @@ object ShopSettingsBackup {
             put("promptpay_id", shop.promptPayId)
             put("promptpay_name", shop.promptPayName)
             put("logo_file", if (shop.imagePath.isNotBlank()) ImageBackup.LOGO_NAME else "")
+            put("self_order_url", shop.selfOrderUrl)
             put("kitchen_printer", kitchenPrinter)
         }
         return JSONObject().apply {

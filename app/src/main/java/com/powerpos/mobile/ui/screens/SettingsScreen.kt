@@ -70,6 +70,7 @@ import com.powerpos.mobile.domain.KitchenPrinter
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.PromptPay
 import com.powerpos.mobile.domain.PriceTier
+import com.powerpos.mobile.domain.SelfOrderLink
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
 import com.powerpos.mobile.ui.components.Pill
@@ -101,6 +102,8 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
     var negativeStock by remember(shop.id) { mutableStateOf(shop.allowNegativeStock) }
     var promptPayId by remember(shop.id) { mutableStateOf(shop.promptPayId) }
     var promptPayName by remember(shop.id) { mutableStateOf(shop.promptPayName) }
+    var selfOrderUrl by remember(shop.id) { mutableStateOf(shop.selfOrderUrl) }
+    var selfOrderError by remember(shop.id) { mutableStateOf<String?>(null) }
     var kitchenEnabled by remember(shop.id) { mutableStateOf(shop.kitchenPrinterEnabled) }
     var kitchenHosts by remember(shop.id) { mutableStateOf(shop.kitchenPrinterHosts) }
     var kitchenPort by remember(shop.id) { mutableStateOf(shop.kitchenPrinterPort.toString()) }
@@ -334,6 +337,22 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                     SettingsField("Receipt header", receiptHeader, { receiptHeader = it; error = null }, enabled = isAdmin, modifier = Modifier.weight(1f))
                 }
                 SettingsField("Email", email, { email = it; error = null }, enabled = isAdmin, keyboardType = KeyboardType.Email, modifier = Modifier.fillMaxWidth())
+                SettingsField("Self-order URL", selfOrderUrl, { selfOrderUrl = it; selfOrderError = null; error = null }, enabled = isAdmin, keyboardType = KeyboardType.Uri, modifier = Modifier.fillMaxWidth())
+                if (selfOrderError != null) {
+                    Text(
+                        selfOrderError!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 3.dp),
+                    )
+                } else {
+                    Text(
+                        "Customers can scan the QR on the brochure cover to open this link. Paste the customer self-order link from PowerPOS-online, for example https://your-domain/PowerPOS/self-order.php?t=... Leave blank to omit the QR.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 3.dp),
+                    )
+                }
                 SettingsField("Receipt footer", receiptFooter, { receiptFooter = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
                 SettingsField("Currency symbol", currency, { currency = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
             }
@@ -693,6 +712,12 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                             if (kitchenLabel.trim().length > KitchenPrinter.MAX_LABEL_LENGTH) {
                                 throw IllegalArgumentException("Printer label must be 32 characters or fewer.")
                             }
+                            val selfOrderUrlValue = try {
+                                SelfOrderLink.normalize(selfOrderUrl)
+                            } catch (exception: IllegalArgumentException) {
+                                selfOrderError = exception.message ?: "Enter a valid self-order URL."
+                                throw exception
+                            }
                             saving = true
                             val update = shop.copy(
                                 name = name.trim(),
@@ -708,6 +733,7 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                                 allowNegativeStock = negativeStock,
                                 promptPayId = promptPayId.trim(),
                                 promptPayName = promptPayName.trim(),
+                                selfOrderUrl = selfOrderUrlValue,
                                 kitchenPrinterEnabled = kitchenEnabled,
                                 kitchenPrinterHosts = kitchenHostsList.joinToString(", "),
                                 kitchenPrinterPort = kitchenPortValue,
@@ -720,12 +746,14 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                                     logoBytes = null
                                     removeLogo = false
                                     logoError = null
+                                    selfOrderError = null
                                     viewModel.notify("Shop settings saved.")
                                 }.onFailure {
                                     error = it.message ?: "The shop settings could not be saved."
                                 }
                             }
                         } catch (exception: Exception) {
+                            saving = false
                             error = exception.message ?: "Check the shop settings."
                         }
                     },

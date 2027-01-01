@@ -45,6 +45,18 @@ class QrSvgTest {
         assertTrue(decoded.text.contains("5406148.73"))
     }
 
+    @Test
+    fun aSelfOrderUrlSurvivesTheQrRoundTrip() {
+        val payload = SelfOrderLink.normalize(
+            "https://shop.example/PowerPOS/self-order.php?t=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        )
+        val decoded = QRCodeReader().decode(
+            BinaryBitmap(GlobalHistogramBinarizer(MatrixLuminanceSource(QrSvg.matrix(payload)))),
+            mapOf(DecodeHintType.PURE_BARCODE to true),
+        )
+        assertEquals(payload, decoded.text)
+    }
+
     private class MatrixLuminanceSource(private val matrix: BitMatrix) : LuminanceSource(matrix.width, matrix.height) {
         override fun getRow(y: Int, row: ByteArray?): ByteArray {
             val output = if (row != null && row.size >= width) row else ByteArray(width)

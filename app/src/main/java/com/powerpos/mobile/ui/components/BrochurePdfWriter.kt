@@ -20,6 +20,8 @@ import com.powerpos.mobile.domain.Brochure
 import com.powerpos.mobile.domain.BrochureSection
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.Product
+import com.powerpos.mobile.domain.QrSvg
+import com.powerpos.mobile.domain.SelfOrderLink
 import com.powerpos.mobile.domain.Shop
 import java.io.File
 import java.io.FileOutputStream
@@ -60,6 +62,8 @@ private const val CARD_TIER_BASELINE = 67.5f
 private const val CARD_TIER_STEP = 9.2f
 private const val THUMBNAIL_TARGET = 220
 private const val MAX_INDEX_ROWS = 22
+private const val SELF_ORDER_PANEL_WIDTH = 360f
+private const val SELF_ORDER_PANEL_HEIGHT = 124f
 
 private val INK = Color.rgb(20, 28, 38)
 private val MUTED = Color.rgb(101, 113, 126)
@@ -273,9 +277,93 @@ class BrochurePdfWriter(private val context: Context) {
         val datePaint = palette.footer
         canvas.drawText("Updated $dateLabel", center, dateBaseline, datePaint)
 
-        val regionTop = y + 16f
+        var indexTop = y + 16f
         val regionBottom = legendBaseline - 29f
-        drawIndex(canvas, sections, plan, regionTop, regionBottom, fonts)
+        val selfOrderUrl = SelfOrderLink.qrContent(shop.selfOrderUrl)
+        if (selfOrderUrl != null) {
+            val panelHeight = drawSelfOrderPanel(canvas, selfOrderUrl, indexTop, fonts)
+            if (panelHeight > 0f) indexTop += panelHeight + 12f
+        }
+        drawIndex(canvas, sections, plan, indexTop, regionBottom, fonts)
+    }
+
+    private fun drawSelfOrderPanel(
+        canvas: Canvas,
+        content: String,
+        top: Float,
+        fonts: Fonts,
+    ): Float {
+        val matrix = runCatching { QrSvg.matrix(content) }.getOrNull() ?: return 0f
+        val left = (PAGE_WIDTH - SELF_ORDER_PANEL_WIDTH) / 2f
+        val panel = RectF(left, top, left + SELF_ORDER_PANEL_WIDTH, top + SELF_ORDER_PANEL_HEIGHT)
+        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND_SOFT }
+        canvas.drawRoundRect(panel, 14f, 14f, background)
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = RULE
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f
+        }
+        canvas.drawRoundRect(panel, 14f, 14f, border)
+
+        val backingSize = 104f
+        val backingLeft = panel.left + 12f
+        val backingTop = panel.top + (SELF_ORDER_PANEL_HEIGHT - backingSize) / 2f
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WHITE }
+        canvas.drawRoundRect(
+            RectF(
+                backingLeft,
+                backingTop,
+                backingLeft + backingSize,
+                backingTop + backingSize,
+            ),
+            8f,
+            8f,
+            white,
+        )
+
+        val qrSize = 96f
+        val qrLeft = backingLeft + 4f
+        val qrTop = backingTop + 4f
+        val module = qrSize / matrix.width
+        val qrPaint = Paint().apply {
+            color = Color.BLACK
+            style = Paint.Style.FILL
+            isAntiAlias = false
+        }
+        for (row in 0 until matrix.height) {
+            var column = 0
+            while (column < matrix.width) {
+                if (!matrix.get(column, row)) {
+                    column++
+                    continue
+                }
+                val start = column
+                while (column < matrix.width && matrix.get(column, row)) column++
+                canvas.drawRect(
+                    qrLeft + start * module,
+                    qrTop + row * module,
+                    qrLeft + column * module,
+                    qrTop + (row + 1) * module,
+                    qrPaint,
+                )
+            }
+        }
+
+        val textLeft = backingLeft + backingSize + 16f
+        val textWidth = panel.right - 14f - textLeft
+        val kicker = textPaint(fonts.bold, 8.4f, BRAND_DARK).apply { letterSpacing = 0.14f }
+        canvas.drawText("SELF-ORDER", textLeft, panel.top + 35f, kicker)
+        val title = textPaint(fonts.bold, 15.5f, INK)
+        canvas.drawText("Scan to order", textLeft, panel.top + 58f, title)
+        val body = leftLayout(
+            "Scan with your phone camera to open the menu and send your order.",
+            textPaint(fonts.regular, 8.4f, MUTED),
+            textWidth,
+            maxLines = 3,
+            ellipsize = false,
+        )
+        drawLayout(canvas, body, textLeft, panel.top + 67f)
+        return SELF_ORDER_PANEL_HEIGHT
     }
 
     private fun drawIndex(

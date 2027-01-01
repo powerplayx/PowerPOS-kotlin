@@ -39,6 +39,19 @@ class AppStringsTest {
         assertEquals("เดือนถัดไป", thai.t("Next month"))
         assertEquals("ปีก่อนหน้า", thai.t("Previous year"))
         assertEquals("ปีถัดไป", thai.t("Next year"))
+        assertEquals("ลิงก์สั่งซื้อด้วยตนเอง", thai.t("Self-order URL"))
+        assertEquals(
+            "ลูกค้าสามารถสแกน QR บนปกโบรชัวร์เพื่อเปิดลิงก์นี้ได้ วางลิงก์สั่งซื้อของลูกค้าจาก PowerPOS-online เช่น https://your-domain/PowerPOS/self-order.php?t=... เว้นว่างไว้หากไม่ต้องการแสดง QR",
+            thai.t("Customers can scan the QR on the brochure cover to open this link. Paste the customer self-order link from PowerPOS-online, for example https://your-domain/PowerPOS/self-order.php?t=... Leave blank to omit the QR."),
+        )
+        assertEquals(
+            "กรุณากรอกลิงก์สั่งซื้อด้วยตนเองแบบเต็มที่ขึ้นต้นด้วย http:// หรือ https://",
+            thai.t("Enter a full http:// or https:// self-order link."),
+        )
+        assertEquals(
+            "กรุณาใช้ที่อยู่ LAN หรือที่อยู่สาธารณะ ลิงก์ localhost ใช้งานได้เฉพาะบนอุปกรณ์นี้",
+            thai.t("Use a LAN or public address; localhost links only work on this device."),
+        )
         assertEquals(
             "ยอดขาย หมวดหมู่ยอดนิยม และสินค้าขายดีในช่วงวันที่ที่เลือก",
             thai.t("Sales, favorite categories and top items for the selected dates."),
