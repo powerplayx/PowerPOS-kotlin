@@ -144,6 +144,7 @@ class RepositoryIntegrationTest {
         assertEquals(292.0, sale.subtotal, 0.001)
         assertEquals(7.0, sale.discount, 0.001)
         assertEquals(19.95, sale.vatAmount, 0.001)
+        assertEquals(7.0, sale.vatPercent, 0.001)
         assertEquals(304.95, sale.total, 0.001)
         assertEquals(5.05, sale.change, 0.001)
         assertEquals(2, sale.lines.size)
@@ -154,6 +155,8 @@ class RepositoryIntegrationTest {
 
         val loaded = repo.getSale(sale.id)!!
         assertEquals(sale.receiptNo, loaded.receiptNo)
+        assertEquals(sale.serviceChargePercent, loaded.serviceChargePercent, 0.001)
+        assertEquals(sale.vatPercent, loaded.vatPercent, 0.001)
         assertEquals(2, loaded.lines.size)
         assertEquals("Extra peanuts", loaded.lines.first { it.options.isNotEmpty() }.options.single().name)
         val one = repo.getSale(sale.id)
