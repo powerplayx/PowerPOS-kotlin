@@ -35,6 +35,10 @@ class AppStringsTest {
         assertEquals("วันที่เริ่มต้น", thai.t("From date"))
         assertEquals("วันที่สิ้นสุด", thai.t("To date"))
         assertEquals("แสดงรายงาน", thai.t("Show report"))
+        assertEquals("เดือนก่อนหน้า", thai.t("Previous month"))
+        assertEquals("เดือนถัดไป", thai.t("Next month"))
+        assertEquals("ปีก่อนหน้า", thai.t("Previous year"))
+        assertEquals("ปีถัดไป", thai.t("Next year"))
         assertEquals(
             "ยอดขาย หมวดหมู่ยอดนิยม และสินค้าขายดีในช่วงวันที่ที่เลือก",
             thai.t("Sales, favorite categories and top items for the selected dates."),
