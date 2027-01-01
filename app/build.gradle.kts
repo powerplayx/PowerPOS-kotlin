@@ -12,8 +12,8 @@ android {
         applicationId = "com.powerpos.mobile.kotlin"
         minSdk = 23
         targetSdk = 35
-        versionCode = 22200
-        versionName = "2.22.0"
+        versionCode = 22300
+        versionName = "2.23.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }

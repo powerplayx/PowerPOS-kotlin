@@ -40,14 +40,15 @@ private const val CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2
 private const val CONTENT_TOP = 64f
 private const val CONTENT_BOTTOM = 790f
 private const val CONTENT_HEIGHT = CONTENT_BOTTOM - CONTENT_TOP
-private const val HEADER_BASELINE = 37f
-private const val HEADER_RULE_Y = 48f
+private const val HEADER_BASELINE = 34f
+private const val HEADER_HEIGHT = 52f
 private const val FOOTER_RULE_Y = 803f
 private const val FOOTER_BASELINE = 820f
 private const val SECTION_TOP_GAP = 8f
-private const val SECTION_TITLE_HEIGHT = 22f
-private const val SECTION_HEADER_HEIGHT = SECTION_TOP_GAP + SECTION_TITLE_HEIGHT
-private const val CONTINUATION_HEIGHT = 20f
+private const val SECTION_PANEL_HEIGHT = 78f
+private const val SECTION_BOTTOM_GAP = 6f
+private const val SECTION_HEADER_HEIGHT = SECTION_TOP_GAP + SECTION_PANEL_HEIGHT + SECTION_BOTTOM_GAP
+private const val CONTINUATION_HEIGHT = 22f
 private const val CARD_HEIGHT = 92f
 private const val CARD_GAP = 12f
 private const val CARD_WIDTH = (CONTENT_WIDTH - CARD_GAP) / 2f
@@ -61,24 +62,42 @@ private const val CARD_PRICE_BASELINE = 55.5f
 private const val CARD_TIER_BASELINE = 67.5f
 private const val CARD_TIER_STEP = 9.2f
 private const val THUMBNAIL_TARGET = 220
+private const val COVER_PHOTO_TARGET = 420
 private const val MAX_INDEX_ROWS = 22
 private const val SELF_ORDER_PANEL_WIDTH = 360f
 private const val SELF_ORDER_PANEL_HEIGHT = 124f
+private const val COVER_PANEL_LEFT = 24f
+private const val COVER_PANEL_TOP = 22f
+private const val COVER_PANEL_BOTTOM = 342f
+private const val COVER_PANEL_RADIUS = 24f
+private const val COVER_INFO_GAP = 7f
+private const val COVER_INFO_HEIGHT = 40f
+private const val COVER_QR_GAP = 6f
+private const val COVER_INDEX_GAP = 10f
+private const val COVER_INDEX_GAP_NO_QR = 14f
+private const val INDEX_TITLE_BASELINE = 18f
+private const val INDEX_FIRST_ROW_BASELINE = 33f
+private const val INDEX_ROW_STEP = 12.4f
+private const val INDEX_BOTTOM_PADDING = 10f
 
-private val INK = Color.rgb(20, 28, 38)
-private val MUTED = Color.rgb(101, 113, 126)
-private val RULE = Color.rgb(230, 225, 216)
-private val BRAND = Color.rgb(241, 74, 24)
-private val BRAND_DARK = Color.rgb(194, 57, 20)
-private val BRAND_SOFT = Color.rgb(255, 239, 232)
-private val SOFT = Color.rgb(248, 245, 239)
+private val INK = Color.rgb(24, 36, 29)
+private val MUTED = Color.rgb(95, 105, 94)
+private val RULE = Color.rgb(220, 213, 196)
+private val FOREST = Color.rgb(19, 67, 44)
+private val FOREST_DARK = Color.rgb(11, 45, 30)
+private val CREAM = Color.rgb(247, 243, 232)
+private val CARD = Color.rgb(255, 253, 248)
+private val GOLD = Color.rgb(201, 163, 82)
+private val GOLD_DARK = Color.rgb(139, 103, 36)
+private val PLACEHOLDER = Color.rgb(238, 231, 214)
 private val WHITE = Color.WHITE
 
 /**
- * Draws the exported product-menu brochure as an A4 PDF. A branded cover lists
- * the shop and categories; the following pages hold two-column product cards
- * grouped by category, with photos, descriptions, unit, Walk-in price and
- * Member/VIP tiers when they are configured.
+ * Draws the exported product-menu brochure as an A4 PDF in a magazine style:
+ * a deep-green, cream and gold photo-collage cover with the category index,
+ * photo-led category openers, and two-column product cards grouped by
+ * category with photos, descriptions, unit, Walk-in price and Member/VIP
+ * tiers when they are configured.
  */
 class BrochurePdfWriter(private val context: Context) {
     fun write(
@@ -90,6 +109,8 @@ class BrochurePdfWriter(private val context: Context) {
         val fonts = Fonts(
             regular = Typeface.createFromAsset(context.assets, "Sarabun-Regular.ttf"),
             bold = Typeface.createFromAsset(context.assets, "Sarabun-Bold.ttf"),
+            serifBold = Typeface.create(Typeface.SERIF, Typeface.BOLD),
+            serifItalic = Typeface.create(Typeface.SERIF, Typeface.ITALIC),
         )
         val plan = plan(sections)
         val dateLabel = SimpleDateFormat("d MMM yyyy", Locale.US).format(Date())
@@ -100,6 +121,7 @@ class BrochurePdfWriter(private val context: Context) {
             val cover = document.startPage(
                 PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create(),
             )
+            val heroes = loadCoverHeroes(sections)
             try {
                 drawCover(
                     canvas = cover.canvas,
@@ -108,11 +130,13 @@ class BrochurePdfWriter(private val context: Context) {
                     plan = plan,
                     fonts = fonts,
                     logo = logo,
+                    heroes = heroes,
                     dateLabel = dateLabel,
                 )
                 document.finishPage(cover)
             } finally {
                 logo?.let { runCatching { it.recycle() } }
+                heroes.forEach { hero -> hero.bitmap?.let { runCatching { it.recycle() } } }
             }
 
             plan.pages.forEachIndexed { index, pagePlan ->
@@ -164,6 +188,7 @@ class BrochurePdfWriter(private val context: Context) {
                 title = section.title,
                 count = section.products.size,
                 continued = false,
+                photoPath = section.products.firstOrNull { it.imagePath.isNotBlank() }?.imagePath,
                 height = SECTION_HEADER_HEIGHT,
             )
             headingPage.used += SECTION_HEADER_HEIGHT
@@ -178,6 +203,7 @@ class BrochurePdfWriter(private val context: Context) {
                         title = section.title,
                         count = section.products.size,
                         continued = true,
+                        photoPath = null,
                         height = CONTINUATION_HEIGHT,
                     )
                     next.used += CONTINUATION_HEIGHT
@@ -206,83 +232,147 @@ class BrochurePdfWriter(private val context: Context) {
         plan: BrochurePlan,
         fonts: Fonts,
         logo: Bitmap?,
+        heroes: List<CoverHero>,
         dateLabel: String,
     ) {
-        canvas.drawColor(WHITE)
-        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND }
-        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 12f, brandPaint)
-        canvas.drawRect(0f, PAGE_HEIGHT - 10f, PAGE_WIDTH.toFloat(), PAGE_HEIGHT.toFloat(), brandPaint)
+        canvas.drawColor(CREAM)
+
+        val panel = RectF(COVER_PANEL_LEFT, COVER_PANEL_TOP, PAGE_WIDTH - COVER_PANEL_LEFT, COVER_PANEL_BOTTOM)
+        canvas.drawRoundRect(
+            panel,
+            COVER_PANEL_RADIUS,
+            COVER_PANEL_RADIUS,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FOREST },
+        )
+
+        val leftX = panel.left + 18f
+        val textWidth = 202f
+        val name = shop.name.trim().ifBlank { "PowerPOS" }
+        val namePaint = textPaint(displayTypeface(name, fonts), 16.0f, CREAM)
+        val nameLayout = leftLayout(name, namePaint, textWidth, maxLines = 2, ellipsize = true)
+        val productPaint = textPaint(fonts.serifItalic, 39f, CREAM)
+        fitText(productPaint, "Product", textWidth)
+        val menuPaint = textPaint(fonts.serifBold, 55f, GOLD).apply { letterSpacing = 0.04f }
+        fitText(menuPaint, "MENU", textWidth)
+        val totalProducts = sections.sumOf { it.products.size }
+        val countText = "$totalProducts ${productWord(totalProducts)} · ${sections.size} ${categoryWord(sections.size)}"
+        val countPaint = textPaint(fonts.regular, 8.4f, CREAM)
+        val countLayout = leftLayout(countText, countPaint, textWidth, maxLines = 1, ellipsize = true)
+
+        val logoPlateHeight = if (logo != null) 56f else 0f
+        val productMetrics = productPaint.fontMetrics
+        val menuMetrics = menuPaint.fontMetrics
+        val titleHeight = (productMetrics.descent - productMetrics.ascent) + 1f +
+            (menuMetrics.descent - menuMetrics.ascent)
+        val ruleGapTop = 11f
+        val ruleThickness = 1.2f
+        val ruleGapBottom = 8f
+        val totalColumnHeight = logoPlateHeight +
+            (if (logo != null) 10f else 0f) +
+            nameLayout.height +
+            14f +
+            titleHeight +
+            ruleGapTop + ruleThickness + ruleGapBottom +
+            countLayout.height
+        var y = panel.top + max(16f, (panel.height() - totalColumnHeight) / 2f)
+
+        if (logo != null) {
+            val maxLogoWidth = 154f
+            val maxLogoHeight = 42f
+            val scale = min(1f, min(maxLogoWidth / logo.width, maxLogoHeight / logo.height))
+            val logoWidth = logo.width * scale
+            val logoHeight = logo.height * scale
+            val plate = RectF(leftX, y, leftX + textWidth, y + logoPlateHeight)
+            canvas.drawRoundRect(
+                plate,
+                12f,
+                12f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD },
+            )
+            val logoLeft = plate.left + (plate.width() - logoWidth) / 2f
+            val logoTop = plate.top + (plate.height() - logoHeight) / 2f
+            canvas.drawBitmap(
+                logo,
+                null,
+                RectF(logoLeft, logoTop, logoLeft + logoWidth, logoTop + logoHeight),
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true },
+            )
+            y += logoPlateHeight + 10f
+        }
+        drawLayout(canvas, nameLayout, leftX, y)
+        y += nameLayout.height + 14f
+
+        val productBaseline = y - productMetrics.ascent
+        canvas.drawText("Product", leftX, productBaseline, productPaint)
+        y = productBaseline + productMetrics.descent + 1f
+        val menuBaseline = y - menuMetrics.ascent
+        canvas.drawText("MENU", leftX, menuBaseline, menuPaint)
+        y = menuBaseline + menuMetrics.descent
+
+        y += ruleGapTop
+        canvas.drawRect(
+            leftX,
+            y,
+            leftX + 68f,
+            y + ruleThickness,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GOLD },
+        )
+        y += ruleThickness + ruleGapBottom
+        drawLayout(canvas, countLayout, leftX, y)
+
+        drawCoverHeroes(canvas, heroes, panel)
 
         val center = PAGE_WIDTH / 2f
+        val address = shop.address.trim()
         val contact = buildList {
             if (shop.phone.isNotBlank()) add("Tel: ${shop.phone.trim()}")
             if (shop.email.isNotBlank()) add(shop.email.trim())
         }.joinToString("  ·  ")
-        val palette = CoverPalette(fonts)
-        var y = 56f
-        if (logo != null) {
-            val maxWidth = 150f
-            val maxHeight = 66f
-            val scale = min(1f, min(maxWidth / logo.width, maxHeight / logo.height))
-            val width = logo.width * scale
-            val height = logo.height * scale
-            val destination = RectF(center - width / 2f, y, center + width / 2f, y + height)
-            canvas.drawBitmap(logo, null, destination, Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true })
-            y += height + 14f
-        } else {
-            y += 26f
-        }
-
-        val name = shop.name.trim().ifBlank { "PowerPOS" }
-        val nameLayout = centeredLayout(name, palette.name, 450f, maxLines = 2, ellipsize = true)
-        drawLayout(canvas, nameLayout, center - 225f, y)
-        y += nameLayout.height + 5f
-
-        if (shop.address.isNotBlank()) {
-            val addressLayout = centeredLayout(shop.address.trim(), palette.detail, 450f, maxLines = 2, ellipsize = true)
-            drawLayout(canvas, addressLayout, center - 225f, y)
-            y += addressLayout.height + 3f
+        val infoTop = panel.bottom + COVER_INFO_GAP
+        val addressPaint = textPaint(fonts.regular, 8.8f, FOREST)
+        val contactPaint = textPaint(fonts.regular, 8.0f, MUTED)
+        var infoY = infoTop
+        if (address.isNotBlank()) {
+            val layout = centeredLayout(address, addressPaint, CONTENT_WIDTH, maxLines = 2, ellipsize = true)
+            drawLayout(canvas, layout, MARGIN_X, infoY)
+            infoY += layout.height + 1f
         }
         if (contact.isNotBlank()) {
-            val contactLayout = centeredLayout(contact, palette.detail, 450f, maxLines = 2, ellipsize = true)
-            drawLayout(canvas, contactLayout, center - 225f, y)
-            y += contactLayout.height + 3f
+            val layout = centeredLayout(contact, contactPaint, CONTENT_WIDTH, maxLines = 1, ellipsize = true)
+            drawLayout(canvas, layout, MARGIN_X, infoY)
         }
-
-        y += 8f
-        val divisor = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = BRAND
-            strokeWidth = 2.5f
-            style = Paint.Style.STROKE
-        }
-        canvas.drawLine(center - 34f, y, center + 34f, y, divisor)
-        y += 17f
-
-        val titleLayout = centeredLayout("PRODUCT MENU", palette.title, CONTENT_WIDTH, maxLines = 1, ellipsize = false)
-        drawLayout(canvas, titleLayout, MARGIN_X, y)
-        y += titleLayout.height + 3f
-
-        val totalProducts = sections.sumOf { it.products.size }
-        val countText = "${totalProducts} ${productWord(totalProducts)} · ${sections.size} ${categoryWord(sections.size)}"
-        val countLayout = centeredLayout(countText, palette.count, CONTENT_WIDTH, maxLines = 1, ellipsize = true)
-        drawLayout(canvas, countLayout, MARGIN_X, y)
-        y += countLayout.height
 
         val symbol = shop.currencySymbol.ifBlank { "฿" }
         val legendBaseline = 787f
         val dateBaseline = 812f
+        canvas.drawLine(
+            MARGIN_X,
+            766f,
+            MARGIN_X + CONTENT_WIDTH,
+            766f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = RULE
+                strokeWidth = 0.8f
+            },
+        )
         val legend = "Prices in $symbol  ·  Walk-in, Member and VIP tiers are shown when set."
-        val legendPaint = palette.legend
+        val legendPaint = textPaint(fonts.regular, 8.2f, MUTED, Paint.Align.CENTER)
         canvas.drawText(ellipsize(legend, legendPaint, CONTENT_WIDTH), center, legendBaseline, legendPaint)
-        val datePaint = palette.footer
+        val datePaint = textPaint(fonts.regular, 8.0f, GOLD_DARK, Paint.Align.CENTER)
         canvas.drawText("Updated $dateLabel", center, dateBaseline, datePaint)
 
-        var indexTop = y + 16f
+        val infoBottom = infoTop + COVER_INFO_HEIGHT
         val regionBottom = legendBaseline - 29f
         val selfOrderUrl = SelfOrderLink.qrContent(shop.selfOrderUrl)
-        if (selfOrderUrl != null) {
-            val panelHeight = drawSelfOrderPanel(canvas, selfOrderUrl, indexTop, fonts)
-            if (panelHeight > 0f) indexTop += panelHeight + 12f
+        val indexTop = if (selfOrderUrl != null) {
+            val qrTop = infoBottom + COVER_QR_GAP
+            if (drawSelfOrderPanel(canvas, selfOrderUrl, qrTop, fonts) > 0f) {
+                qrTop + SELF_ORDER_PANEL_HEIGHT + COVER_INDEX_GAP
+            } else {
+                infoBottom + COVER_INDEX_GAP_NO_QR
+            }
+        } else {
+            infoBottom + COVER_INDEX_GAP_NO_QR
         }
         drawIndex(canvas, sections, plan, indexTop, regionBottom, fonts)
     }
@@ -296,10 +386,10 @@ class BrochurePdfWriter(private val context: Context) {
         val matrix = runCatching { QrSvg.matrix(content) }.getOrNull() ?: return 0f
         val left = (PAGE_WIDTH - SELF_ORDER_PANEL_WIDTH) / 2f
         val panel = RectF(left, top, left + SELF_ORDER_PANEL_WIDTH, top + SELF_ORDER_PANEL_HEIGHT)
-        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND_SOFT }
+        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
         canvas.drawRoundRect(panel, 14f, 14f, background)
         val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = RULE
+            color = FOREST
             style = Paint.Style.STROKE
             strokeWidth = 0.8f
         }
@@ -351,9 +441,9 @@ class BrochurePdfWriter(private val context: Context) {
 
         val textLeft = backingLeft + backingSize + 16f
         val textWidth = panel.right - 14f - textLeft
-        val kicker = textPaint(fonts.bold, 8.4f, BRAND_DARK).apply { letterSpacing = 0.14f }
+        val kicker = textPaint(fonts.bold, 8.4f, GOLD_DARK).apply { letterSpacing = 0.14f }
         canvas.drawText("SELF-ORDER", textLeft, panel.top + 35f, kicker)
-        val title = textPaint(fonts.bold, 15.5f, INK)
+        val title = textPaint(fonts.bold, 15.5f, FOREST_DARK)
         canvas.drawText("Scan to order", textLeft, panel.top + 58f, title)
         val body = leftLayout(
             "Scan with your phone camera to open the menu and send your order.",
@@ -382,29 +472,27 @@ class BrochurePdfWriter(private val context: Context) {
         }
         val rows = ceil(sections.size / columns.toDouble()).toInt()
         if (rows > MAX_INDEX_ROWS) return
-        val firstRowBaseline = 36f
-        val rowStep = 13.2f
-        val panelHeight = firstRowBaseline + (rows - 1) * rowStep + 10f
+        val panelHeight = INDEX_FIRST_ROW_BASELINE + (rows - 1) * INDEX_ROW_STEP + INDEX_BOTTOM_PADDING
         val available = regionBottom - regionTop
         if (panelHeight > available) return
         val top = regionTop + (available - panelHeight) / 2f
         val panel = RectF(MARGIN_X, top, MARGIN_X + CONTENT_WIDTH, top + panelHeight)
-        val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SOFT }
-        canvas.drawRoundRect(panel, 12f, 12f, panelPaint)
+        val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FOREST }
+        canvas.drawRoundRect(panel, 14f, 14f, panelPaint)
         val panelBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = RULE
+            color = GOLD
             style = Paint.Style.STROKE
-            strokeWidth = 0.7f
+            strokeWidth = 0.65f
         }
-        canvas.drawRoundRect(panel, 12f, 12f, panelBorder)
+        canvas.drawRoundRect(panel, 14f, 14f, panelBorder)
 
-        val titlePaint = textPaint(fonts.bold, 9.6f, INK)
-        canvas.drawText("Inside this menu", panel.left + 14f, panel.top + 18f, titlePaint)
-        val hintPaint = textPaint(fonts.regular, 6.9f, MUTED, Paint.Align.RIGHT)
-        canvas.drawText("items · page", panel.right - 14f, panel.top + 18f, hintPaint)
+        val titlePaint = textPaint(fonts.serifBold, 10.4f, CREAM)
+        canvas.drawText("Inside this menu", panel.left + 14f, panel.top + INDEX_TITLE_BASELINE, titlePaint)
+        val hintPaint = textPaint(fonts.regular, 6.9f, GOLD, Paint.Align.RIGHT)
+        canvas.drawText("items · page", panel.right - 14f, panel.top + INDEX_TITLE_BASELINE, hintPaint)
 
-        val namePaint = textPaint(fonts.regular, 7.5f, INK)
-        val numberPaint = textPaint(fonts.regular, 6.8f, MUTED, Paint.Align.RIGHT)
+        val namePaint = textPaint(fonts.regular, 7.5f, CREAM)
+        val numberPaint = textPaint(fonts.regular, 6.8f, GOLD, Paint.Align.RIGHT)
         val innerLeft = panel.left + 14f
         val columnWidth = (panel.width() - 28f) / columns
         sections.forEachIndexed { index, section ->
@@ -412,7 +500,7 @@ class BrochurePdfWriter(private val context: Context) {
             val row = index % rows
             val columnLeft = innerLeft + column * columnWidth
             val columnRight = columnLeft + columnWidth - 6f
-            val baseline = panel.top + firstRowBaseline + row * rowStep
+            val baseline = panel.top + INDEX_FIRST_ROW_BASELINE + row * INDEX_ROW_STEP
             val page = plan.sectionStartPages[index] ?: 0
             val number = "${section.products.size} · p.$page"
             val numberWidth = numberPaint.measureText(number)
@@ -437,10 +525,26 @@ class BrochurePdfWriter(private val context: Context) {
         totalPages: Int,
         dateLabel: String,
     ) {
-        canvas.drawColor(WHITE)
+        canvas.drawColor(CREAM)
         val symbol = shop.currencySymbol.ifBlank { "฿" }
-        val headerLeft = textPaint(fonts.bold, 8.3f, INK)
-        val headerRight = textPaint(fonts.regular, 7.6f, MUTED, Paint.Align.RIGHT)
+        canvas.drawRect(
+            0f,
+            0f,
+            PAGE_WIDTH.toFloat(),
+            HEADER_HEIGHT,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FOREST },
+        )
+        canvas.drawRect(
+            0f,
+            HEADER_HEIGHT - 1.4f,
+            PAGE_WIDTH.toFloat(),
+            HEADER_HEIGHT,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GOLD },
+        )
+        val headerLeft = textPaint(fonts.bold, 8.8f, CREAM)
+        val headerRight = textPaint(fonts.serifBold, 8.2f, GOLD, Paint.Align.RIGHT).apply {
+            letterSpacing = 0.12f
+        }
         val shopName = elideToWidth(
             shop.name.trim().ifBlank { "PowerPOS" },
             headerLeft,
@@ -448,22 +552,9 @@ class BrochurePdfWriter(private val context: Context) {
         )
         canvas.drawText(shopName, MARGIN_X, HEADER_BASELINE, headerLeft)
         canvas.drawText("PRODUCT MENU", MARGIN_X + CONTENT_WIDTH, HEADER_BASELINE, headerRight)
-        canvas.drawLine(
-            MARGIN_X,
-            HEADER_RULE_Y,
-            MARGIN_X + CONTENT_WIDTH,
-            HEADER_RULE_Y,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = RULE
-                strokeWidth = 0.8f
-            },
-        )
 
-        val sectionTitle = textPaint(fonts.bold, 13.4f, INK)
-        val sectionCount = textPaint(fonts.regular, 8.2f, MUTED, Paint.Align.RIGHT)
-        val continuationTitle = textPaint(fonts.regular, 8.4f, MUTED)
         val namePaint = textPaint(fonts.bold, 9.0f, INK)
-        val pricePaint = textPaint(fonts.bold, 11.3f, BRAND_DARK)
+        val pricePaint = textPaint(fonts.bold, 11.3f, FOREST_DARK)
         val unitPaint = textPaint(fonts.regular, 7.2f, MUTED)
         val tierPaint = textPaint(fonts.regular, 7.0f, MUTED)
         val cardLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -471,37 +562,36 @@ class BrochurePdfWriter(private val context: Context) {
             style = Paint.Style.STROKE
             strokeWidth = 0.7f
         }
-        val cardFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WHITE }
+        val cardFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
         var y = CONTENT_TOP
         for (block in pagePlan.blocks) {
             when (block) {
                 is SectionHeading -> {
                     if (block.continued) {
                         val text = "${block.title}  ·  continued"
+                        val continuationTitle = textPaint(
+                            displayTypeface(text, fonts, italic = true),
+                            9.6f,
+                            FOREST,
+                        )
                         canvas.drawText(
                             elideToWidth(text, continuationTitle, CONTENT_WIDTH),
                             MARGIN_X,
-                            y + 13f,
+                            y + 14f,
                             continuationTitle,
                         )
-                    } else {
-                        val count = "${block.count} ${if (block.count == 1) "item" else "items"}"
-                        val countWidth = sectionCount.measureText(count)
-                        val title = elideToWidth(
-                            block.title,
-                            sectionTitle,
-                            CONTENT_WIDTH - countWidth - 14f,
-                        )
-                        val baseline = y + SECTION_TOP_GAP + 15f
-                        canvas.drawText(title, MARGIN_X, baseline, sectionTitle)
-                        canvas.drawText(count, MARGIN_X + CONTENT_WIDTH, baseline, sectionCount)
                         canvas.drawLine(
                             MARGIN_X,
-                            y + SECTION_HEADER_HEIGHT - 1f,
+                            y + block.height - 1f,
                             MARGIN_X + CONTENT_WIDTH,
-                            y + SECTION_HEADER_HEIGHT - 1f,
-                            cardLine,
+                            y + block.height - 1f,
+                            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = RULE
+                                strokeWidth = 0.7f
+                            },
                         )
+                    } else {
+                        drawSectionOpener(canvas, block, y, fonts, photos)
                     }
                 }
                 is ProductRowBlock -> {
@@ -547,12 +637,12 @@ class BrochurePdfWriter(private val context: Context) {
             MARGIN_X + CONTENT_WIDTH,
             FOOTER_RULE_Y,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = RULE
+                color = GOLD
                 strokeWidth = 0.8f
             },
         )
         val footer = textPaint(fonts.regular, 7.2f, MUTED)
-        val footerRight = textPaint(fonts.regular, 7.2f, MUTED, Paint.Align.RIGHT)
+        val footerRight = textPaint(fonts.bold, 7.2f, FOREST, Paint.Align.RIGHT)
         val left = "Prices in $symbol  ·  Updated $dateLabel"
         canvas.drawText(
             elideToWidth(left, footer, CONTENT_WIDTH - 90f),
@@ -566,6 +656,62 @@ class BrochurePdfWriter(private val context: Context) {
             FOOTER_BASELINE,
             footerRight,
         )
+    }
+
+    private fun drawSectionOpener(
+        canvas: Canvas,
+        block: SectionHeading,
+        top: Float,
+        fonts: Fonts,
+        photos: MutableList<Bitmap>,
+    ) {
+        val panel = RectF(
+            MARGIN_X,
+            top + SECTION_TOP_GAP,
+            MARGIN_X + CONTENT_WIDTH,
+            top + SECTION_TOP_GAP + SECTION_PANEL_HEIGHT,
+        )
+        canvas.drawRoundRect(
+            panel,
+            14f,
+            14f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FOREST },
+        )
+        canvas.drawRoundRect(
+            RectF(panel.left, panel.top + 20f, panel.left + 2.4f, panel.bottom - 20f),
+            1.2f,
+            1.2f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GOLD },
+        )
+
+        val photoSize = 60f
+        val tile = RectF(
+            panel.left + 12f,
+            panel.top + (SECTION_PANEL_HEIGHT - photoSize) / 2f,
+            panel.left + 12f + photoSize,
+            panel.top + (SECTION_PANEL_HEIGHT + photoSize) / 2f,
+        )
+        val photo = loadThumbnail(block.photoPath.orEmpty())
+        if (photo != null) {
+            photos += photo
+            drawThumbnail(canvas, photo, tile, radius = 10f)
+        } else {
+            drawPhotoFallback(canvas, block.title, tile, radius = 10f, initialSize = 25f)
+        }
+
+        val textLeft = panel.left + 84f
+        val textWidth = panel.right - textLeft - 14f
+        val kickerPaint = textPaint(fonts.bold, 7.0f, GOLD).apply { letterSpacing = 0.14f }
+        val kicker = "COLLECTION  ·  ${block.count} ${if (block.count == 1) "ITEM" else "ITEMS"}"
+        canvas.drawText(
+            elideToWidth(kicker, kickerPaint, textWidth),
+            textLeft,
+            panel.top + 21f,
+            kickerPaint,
+        )
+        val titlePaint = textPaint(displayTypeface(block.title, fonts), 18.0f, CREAM)
+        val titleLayout = leftLayout(block.title, titlePaint, textWidth, maxLines = 2, ellipsize = true)
+        drawLayout(canvas, titleLayout, textLeft, panel.top + 26f)
     }
 
     private fun drawCard(
@@ -640,8 +786,7 @@ class BrochurePdfWriter(private val context: Context) {
         }
     }
 
-    private fun drawThumbnail(canvas: Canvas, bitmap: Bitmap, destination: RectF) {
-        val radius = 6f
+    private fun drawThumbnail(canvas: Canvas, bitmap: Bitmap, destination: RectF, radius: Float = 6f) {
         val path = Path().apply {
             addRoundRect(destination, radius, radius, Path.Direction.CW)
         }
@@ -663,14 +808,74 @@ class BrochurePdfWriter(private val context: Context) {
         canvas.restore()
     }
 
-    private fun drawPhotoFallback(canvas: Canvas, description: String, destination: RectF) {
-        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND_SOFT }
-        canvas.drawRoundRect(destination, 6f, 6f, background)
+    /** Centre-crops a photo to fill a rounded rectangle of any aspect ratio. */
+    private fun drawCoverPhoto(canvas: Canvas, bitmap: Bitmap, destination: RectF, radius: Float) {
+        val path = Path().apply {
+            addRoundRect(destination, radius, radius, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(path)
+        val destinationAspect = destination.width() / destination.height()
+        val bitmapAspect = bitmap.width.toFloat() / bitmap.height.toFloat()
+        val cropWidth: Float
+        val cropHeight: Float
+        if (bitmapAspect > destinationAspect) {
+            cropHeight = bitmap.height.toFloat()
+            cropWidth = cropHeight * destinationAspect
+        } else {
+            cropWidth = bitmap.width.toFloat()
+            cropHeight = cropWidth / destinationAspect
+        }
+        val left = ((bitmap.width - cropWidth) / 2f).roundToInt().coerceAtLeast(0)
+        val top = ((bitmap.height - cropHeight) / 2f).roundToInt().coerceAtLeast(0)
+        val source = Rect(
+            left,
+            top,
+            (left + cropWidth.roundToInt()).coerceAtMost(bitmap.width),
+            (top + cropHeight.roundToInt()).coerceAtMost(bitmap.height),
+        )
+        canvas.drawBitmap(
+            bitmap,
+            source,
+            destination,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true },
+        )
+        canvas.restore()
+    }
+
+    private fun drawCoverHeroes(canvas: Canvas, heroes: List<CoverHero>, panel: RectF) {
+        val photoTop = panel.top + 18f
+        val photoBottom = panel.bottom - 18f
+        val tiles = listOf(
+            RectF(262f, photoTop, 430f, photoBottom) to 16f,
+            RectF(442f, photoTop, 553f, photoTop + 136f) to 14f,
+            RectF(442f, photoTop + 148f, 553f, photoBottom) to 14f,
+        )
+        tiles.forEachIndexed { index, (destination, radius) ->
+            val hero = heroes.getOrNull(index)
+            val bitmap = hero?.bitmap
+            if (bitmap != null) {
+                drawCoverPhoto(canvas, bitmap, destination, radius)
+            } else {
+                drawHeroFallback(canvas, hero?.label.orEmpty(), destination, radius)
+            }
+        }
+    }
+
+    private fun drawHeroFallback(canvas: Canvas, description: String, destination: RectF, radius: Float) {
+        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(31, 87, 59) }
+        canvas.drawRoundRect(destination, radius, radius, background)
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(150, 201, 163, 82)
+            style = Paint.Style.STROKE
+            strokeWidth = 0.7f
+        }
+        canvas.drawRoundRect(destination, radius, radius, border)
         val initial = description.trim().firstOrNull()?.toString()?.uppercase(Locale.US) ?: "P"
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = BRAND_DARK
+            color = GOLD
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = 25f
+            textSize = min(destination.width(), destination.height()) * 0.34f
             textAlign = Paint.Align.CENTER
         }
         val metrics = paint.fontMetrics
@@ -678,7 +883,30 @@ class BrochurePdfWriter(private val context: Context) {
         canvas.drawText(initial, destination.centerX(), baseline, paint)
     }
 
-    private fun loadThumbnail(path: String): Bitmap? {
+    private fun drawPhotoFallback(
+        canvas: Canvas,
+        description: String,
+        destination: RectF,
+        radius: Float = 6f,
+        initialSize: Float = 25f,
+    ) {
+        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PLACEHOLDER }
+        canvas.drawRoundRect(destination, radius, radius, background)
+        val initial = description.trim().firstOrNull()?.toString()?.uppercase(Locale.US) ?: "P"
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = FOREST_DARK
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = initialSize
+            textAlign = Paint.Align.CENTER
+        }
+        val metrics = paint.fontMetrics
+        val baseline = destination.centerY() - (metrics.ascent + metrics.descent) / 2f
+        canvas.drawText(initial, destination.centerX(), baseline, paint)
+    }
+
+    private fun loadThumbnail(path: String): Bitmap? = loadPhoto(path, THUMBNAIL_TARGET)
+
+    private fun loadPhoto(path: String, target: Int): Bitmap? {
         if (path.isBlank()) return null
         return runCatching {
             val file = File(path)
@@ -687,8 +915,8 @@ class BrochurePdfWriter(private val context: Context) {
             BitmapFactory.decodeFile(path, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
             var sample = 1
-            while (bounds.outWidth / (sample * 2) >= THUMBNAIL_TARGET ||
-                bounds.outHeight / (sample * 2) >= THUMBNAIL_TARGET
+            while (bounds.outWidth / (sample * 2) >= target ||
+                bounds.outHeight / (sample * 2) >= target
             ) {
                 sample *= 2
             }
@@ -698,10 +926,10 @@ class BrochurePdfWriter(private val context: Context) {
             }
             val decoded = BitmapFactory.decodeFile(path, options) ?: return@runCatching null
             val longest = max(decoded.width, decoded.height)
-            if (longest <= THUMBNAIL_TARGET) {
+            if (longest <= target) {
                 decoded
             } else {
-                val ratio = THUMBNAIL_TARGET.toFloat() / longest
+                val ratio = target.toFloat() / longest
                 val scaled = Bitmap.createScaledBitmap(
                     decoded,
                     max(1, (decoded.width * ratio).roundToInt()),
@@ -712,6 +940,45 @@ class BrochurePdfWriter(private val context: Context) {
                 scaled
             }
         }.getOrNull()
+    }
+
+    private fun loadCoverHeroes(sections: List<BrochureSection>): List<CoverHero> {
+        val selected = mutableListOf<Product>()
+        for (section in sections) {
+            if (selected.size >= 3) break
+            val product = section.products.firstOrNull { it.imagePath.isNotBlank() } ?: continue
+            selected += product
+        }
+        if (selected.size < 3) {
+            for (section in sections) {
+                for (product in section.products) {
+                    if (selected.size >= 3) break
+                    if (product.imagePath.isNotBlank() && selected.none { it.id == product.id }) {
+                        selected += product
+                    }
+                }
+            }
+        }
+        if (selected.size < 3) {
+            for (section in sections) {
+                for (product in section.products) {
+                    if (selected.size >= 3) break
+                    if (selected.none { it.id == product.id }) selected += product
+                }
+            }
+        }
+        return selected.map { product ->
+            CoverHero(
+                label = product.description.trim().ifBlank { "Item" },
+                bitmap = loadPhoto(product.imagePath, COVER_PHOTO_TARGET),
+            )
+        }
+    }
+
+    private fun displayTypeface(text: String, fonts: Fonts, italic: Boolean = false): Typeface = when {
+        hasThai(text) -> if (italic) fonts.regular else fonts.bold
+        italic -> fonts.serifItalic
+        else -> fonts.serifBold
     }
 
     private fun loadLogo(shop: Shop): Bitmap? {
@@ -735,43 +1002,11 @@ class BrochurePdfWriter(private val context: Context) {
     private data class Fonts(
         val regular: Typeface,
         val bold: Typeface,
+        val serifBold: Typeface,
+        val serifItalic: Typeface,
     )
 
-    private class CoverPalette(fonts: Fonts) {
-        val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = fonts.bold
-            textSize = 25.5f
-            color = INK
-        }
-        val detail = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = fonts.regular
-            textSize = 9.4f
-            color = MUTED
-        }
-        val title = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = fonts.bold
-            textSize = 30.5f
-            color = BRAND_DARK
-            letterSpacing = 0.11f
-        }
-        val count = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = fonts.regular
-            textSize = 10.4f
-            color = INK
-        }
-        val legend = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = fonts.regular
-            textSize = 8.2f
-            color = MUTED
-            textAlign = Paint.Align.CENTER
-        }
-        val footer = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = fonts.regular
-            textSize = 8.0f
-            color = BRAND_DARK
-            textAlign = Paint.Align.CENTER
-        }
-    }
+    private data class CoverHero(val label: String, val bitmap: Bitmap?)
 
     private sealed interface ContentBlock {
         val height: Float
@@ -781,6 +1016,7 @@ class BrochurePdfWriter(private val context: Context) {
         val title: String,
         val count: Int,
         val continued: Boolean,
+        val photoPath: String?,
         override val height: Float,
     ) : ContentBlock
 
@@ -816,6 +1052,15 @@ private fun textPaint(
     this.color = color
     textAlign = align
     isSubpixelText = true
+}
+
+private fun hasThai(text: String): Boolean = text.any { it in '\u0E00'..'\u0E7F' }
+
+private fun fitText(paint: TextPaint, text: String, maxWidth: Float) {
+    val measured = paint.measureText(text)
+    if (measured > maxWidth && measured > 0f) {
+        paint.textSize = paint.textSize * (maxWidth / measured)
+    }
 }
 
 private fun elideToWidth(text: String, paint: TextPaint, width: Float): String {
