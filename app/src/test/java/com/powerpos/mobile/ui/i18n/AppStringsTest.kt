@@ -1,0 +1,81 @@
+package com.powerpos.mobile.ui.i18n
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AppStringsTest {
+    private val english = AppStrings(AppLanguage.EN)
+    private val thai = AppStrings(AppLanguage.TH)
+
+    @Test
+    fun englishLeavesLabelsAndMessagesUnchanged() {
+        assertEquals("Import folder", english.t("Import folder"))
+        assertEquals("27 products · 16 active add-ons", english.t("27 products · 16 active add-ons"))
+        assertEquals("Sale POWERPOS-270101-0001 completed.", english.t("Sale POWERPOS-270101-0001 completed."))
+        assertEquals("Pad Thai", english.t("Pad Thai"))
+    }
+
+    @Test
+    fun thaiTranslatesNavigationAndCoreActions() {
+        assertEquals("หน้าขาย", thai.t("Point of Sale"))
+        assertEquals("สินค้าและส่วนเสริม", thai.t("Products & add-ons"))
+        assertEquals("นำเข้าโฟลเดอร์", thai.t("Import folder"))
+        assertEquals("ตั้งค่าร้าน", thai.t("Shop settings"))
+        assertEquals("เข้าสู่ระบบ", thai.t("Sign in"))
+        assertEquals("ยกเลิก", thai.t("Cancel"))
+        assertEquals("บันทึกการเปลี่ยนแปลง", thai.t("Save changes"))
+        assertEquals("คัดลอกใบเสร็จแล้ว", thai.t("Receipt copied."))
+        assertEquals("กำลังบันทึก…", thai.t("Saving…"))
+    }
+
+    @Test
+    fun thaiTranslatesDynamicMessagesAndKeepsTheirValues() {
+        assertEquals("27 สินค้า · 16 ส่วนเสริมที่เปิดใช้", thai.t("27 products · 16 active add-ons"))
+        assertEquals("3 บิลวันนี้", thai.t("3 bills today"))
+        assertEquals("1 สินค้า", thai.t("1 product"))
+        assertEquals("ลบ \"Drinks\"?", thai.t("Delete \"Drinks\"?"))
+        assertEquals("ชำระ ฿148.73", thai.t("Charge ฿148.73"))
+        assertEquals("ชำระเสร็จสิ้น · ฿148.73", thai.t("Complete sale · ฿148.73"))
+        assertEquals("การขาย POWERPOS-270101-0001 เสร็จสิ้น", thai.t("Sale POWERPOS-270101-0001 completed."))
+        assertEquals("คุณใช้เวอร์ชันล่าสุดแล้ว (2.3.0)", thai.t("You're on the latest version (2.3.0)."))
+        assertEquals("เลือกแล้ว 2 จาก 2", thai.t("2 of 2 selected"))
+        assertEquals("นำเข้า 2 โฟลเดอร์", thai.t("Import 2 folders"))
+        assertEquals("หมวดหมู่: Import Test Drinks", thai.t("Category: Import Test Drinks"))
+        assertEquals("3 สร้าง · 0 อัปเดต · 1 ปัญหา", thai.t("3 products created · 0 products updated · 1 issue"))
+        assertEquals("2 โฟลเดอร์หมวดหมู่ · 4 JPG · พร้อม 3", thai.t("2 category folders · 4 JPGs · 3 ready"))
+        assertEquals("หมวดหมู่ใหม่ 2 · บาร์โค้ดอัตโนมัติ 1", thai.t("2 new categories · 1 auto barcode"))
+        assertEquals("เหลือ 12", thai.t("12 left"))
+        assertEquals("ทั้งหมด · 27", thai.t("All · 27"))
+        assertEquals("ราคา ฿89.00 ฐาน + ฿10.00 ส่วนเสริม", thai.t("Price ฿89.00 base + ฿10.00 add-ons"))
+        assertEquals("1 ส่วนเสริมที่เลือก", thai.t("1 add-on selected"))
+        assertEquals("Dish · ไม่มีบาร์โค้ด", thai.t("Dish · No barcode"))
+        assertEquals("ไม่จัดหมวดหมู่ · 0029", thai.t("Uncategorised · 0029"))
+    }
+
+    @Test
+    fun thaiDoesNotTranslateUserEnteredData() {
+        assertEquals("Pad Thai", thai.t("Pad Thai"))
+        assertEquals("PowerPOS Demo Shop", thai.t("PowerPOS Demo Shop"))
+        assertEquals("Import Test Drinks", thai.t("Import Test Drinks"))
+        assertEquals("CNN-AUTO-720c8f344e", thai.t("CNN-AUTO-720c8f344e"))
+        assertEquals("฿148.73", thai.t("฿148.73"))
+        assertEquals("English", thai.t("English"))
+        assertEquals("ไทย", thai.t("ไทย"))
+    }
+
+    @Test
+    fun surroundingWhitespaceIsPreserved() {
+        assertEquals("  ยกเลิก  ", thai.t("  Cancel  "))
+        assertEquals("\nปิด\n", thai.t("\nClose\n"))
+    }
+
+    @Test
+    fun languageKeysRoundTripAndUnknownFallsBackToEnglish() {
+        assertEquals(AppLanguage.EN, AppLanguage.fromKey("en"))
+        assertEquals(AppLanguage.TH, AppLanguage.fromKey("th"))
+        assertEquals(AppLanguage.EN, AppLanguage.fromKey("thai"))
+        assertEquals(AppLanguage.EN, AppLanguage.fromKey(null))
+        assertEquals("en", AppLanguage.EN.key)
+        assertEquals("th", AppLanguage.TH.key)
+    }
+}

@@ -22,7 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.powerpos.mobile.ui.i18n.Text
+import com.powerpos.mobile.ui.i18n.LocalAppStrings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -259,6 +260,7 @@ fun StatCard(
     accent: ComposeColor = Brand,
     icon: (@Composable () -> Unit)? = null,
 ) {
+    val strings = LocalAppStrings.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
@@ -278,7 +280,7 @@ fun StatCard(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
-                    label.uppercase(),
+                    strings.t(label).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

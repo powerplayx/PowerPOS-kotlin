@@ -55,7 +55,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.powerpos.mobile.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -84,6 +84,8 @@ import com.powerpos.mobile.PowerPosApp
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.ui.components.ReceiptDialog
 import com.powerpos.mobile.ui.components.UpdateDialog
+import com.powerpos.mobile.ui.i18n.AppLanguage
+import com.powerpos.mobile.ui.i18n.LocalAppStrings
 import com.powerpos.mobile.ui.screens.LoginScreen
 import com.powerpos.mobile.ui.screens.PendingBillsScreen
 import com.powerpos.mobile.ui.screens.ProductsScreen
@@ -103,9 +105,10 @@ fun AppRoot(viewModel: PosViewModel, state: AppUiState) {
     val snackbarHostState = remember { SnackbarHostState() }
     var crashReport by remember { mutableStateOf(app?.readLastCrash()) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val strings = LocalAppStrings.current
 
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { message -> snackbarHostState.showSnackbar(message) }
+    LaunchedEffect(viewModel, state.language) {
+        viewModel.events.collect { message -> snackbarHostState.showSnackbar(strings.t(message)) }
     }
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -127,6 +130,7 @@ fun AppRoot(viewModel: PosViewModel, state: AppUiState) {
                 darkTheme = state.darkTheme,
                 viewModel = viewModel,
                 onToggleTheme = viewModel::toggleTheme,
+                onToggleLanguage = viewModel::toggleLanguage,
             )
             else -> MainScreen(state = state, viewModel = viewModel)
         }
@@ -186,7 +190,7 @@ fun AppRoot(viewModel: PosViewModel, state: AppUiState) {
                     TextButton(onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("PowerPOS crash", report))
-                        android.widget.Toast.makeText(context, "Crash report copied.", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, strings.t("Crash report copied."), android.widget.Toast.LENGTH_SHORT).show()
                     }) { Text("Copy") }
                     TextButton(onClick = {
                         app?.clearLastCrash()
@@ -364,6 +368,19 @@ private fun MainTopBar(state: AppUiState, viewModel: PosViewModel, onMenu: () ->
                 ) {
                     Icon(Icons.Outlined.PauseCircleOutline, contentDescription = "Pending bills")
                 }
+            }
+            Surface(
+                onClick = viewModel::toggleLanguage,
+                shape = CircleShape,
+                color = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.primary,
+            ) {
+                Text(
+                    if (state.language == AppLanguage.EN) "TH" else "EN",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                )
             }
             IconButton(onClick = viewModel::toggleTheme) {
                 Icon(

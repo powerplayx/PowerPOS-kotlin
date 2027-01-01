@@ -36,7 +36,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.powerpos.mobile.ui.i18n.Text
+import com.powerpos.mobile.ui.i18n.LocalAppStrings
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,10 +70,11 @@ fun ReceiptDialog(
     var paper by remember { mutableStateOf(ReceiptPaper.fromKey(prefs.getString("receipt_paper", "80mm"))) }
     val currency = record.shop?.currencySymbol ?: "฿"
     val text = remember(record, paper) { ReceiptFormatter.text(record) }
+    val strings = LocalAppStrings.current
 
-    fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    fun toast(message: String) = Toast.makeText(context, strings.t(message), Toast.LENGTH_SHORT).show()
 
-    val printer = remember(context) {
+    val printer = remember(context, strings) {
         ReceiptHtmlPrinter(context) { message -> toast(message) }
     }
 

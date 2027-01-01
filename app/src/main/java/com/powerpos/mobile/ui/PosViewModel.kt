@@ -34,6 +34,7 @@ import com.powerpos.mobile.update.AvailableUpdate
 import com.powerpos.mobile.update.UpdateCheck
 import com.powerpos.mobile.update.UpdateException
 import com.powerpos.mobile.update.UpdateManager
+import com.powerpos.mobile.ui.i18n.AppLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +79,7 @@ data class AppUiState(
     val fatalError: String? = null,
     val initialized: Boolean = false,
     val darkTheme: Boolean = false,
+    val language: AppLanguage = AppLanguage.EN,
     val autoUpdateCheck: Boolean = true,
     val update: UpdateUiState = UpdateUiState(),
     val user: User? = null,
@@ -138,6 +140,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(
         AppUiState(
             darkTheme = prefs.getBoolean("dark_theme", false),
+            language = AppLanguage.fromKey(prefs.getString("language", "en")),
             autoUpdateCheck = prefs.getBoolean("auto_update_check", true),
         ),
     )
@@ -284,6 +287,16 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         val next = !_state.value.darkTheme
         prefs.edit().putBoolean("dark_theme", next).apply()
         _state.update { it.copy(darkTheme = next) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        if (_state.value.language == language) return
+        prefs.edit().putString("language", language.key).apply()
+        _state.update { it.copy(language = language) }
+    }
+
+    fun toggleLanguage() {
+        setLanguage(if (_state.value.language == AppLanguage.EN) AppLanguage.TH else AppLanguage.EN)
     }
 
     fun selectSection(section: MainSection) {

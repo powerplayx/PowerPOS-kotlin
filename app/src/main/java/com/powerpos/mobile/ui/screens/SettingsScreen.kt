@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Person
@@ -29,13 +30,14 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.powerpos.mobile.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +56,7 @@ import com.powerpos.mobile.domain.PromptPay
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
 import com.powerpos.mobile.ui.components.Pill
+import com.powerpos.mobile.ui.i18n.AppLanguage
 import com.powerpos.mobile.ui.theme.BrandSoft
 import com.powerpos.mobile.ui.theme.EyebrowStyle
 
@@ -109,7 +112,7 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                         Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "Only an Administrator can save shop settings. You can review them here and change the theme on this device.",
+                            "Only an Administrator can save shop settings. You can review them here and change the theme and language on this device.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -117,9 +120,40 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
             }
 
             SettingsCard(
+                icon = Icons.Outlined.Language,
+                title = "LANGUAGE",
+                modifier = Modifier.padding(top = 14.dp),
+            ) {
+                Text(
+                    "Interface language",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = state.language == AppLanguage.EN,
+                        onClick = { viewModel.setLanguage(AppLanguage.EN) },
+                        label = { Text("English") },
+                    )
+                    FilterChip(
+                        selected = state.language == AppLanguage.TH,
+                        onClick = { viewModel.setLanguage(AppLanguage.TH) },
+                        label = { Text("ไทย") },
+                    )
+                }
+                Text(
+                    "Changes the app's buttons, labels and messages. Product, category and shop text stays as entered.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+
+            SettingsCard(
                 icon = Icons.Outlined.Storefront,
                 title = "SHOP DETAILS",
-                modifier = Modifier.padding(top = 14.dp),
+                modifier = Modifier.padding(top = 12.dp),
             ) {
                 SettingsField("Shop name", name, { name = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
                 SettingsField("Address", address, { address = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())

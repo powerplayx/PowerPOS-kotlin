@@ -4,11 +4,11 @@ A native Android, offline-first point-of-sale app rewritten in **Kotlin + Jetpac
 
 This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the Honor X7 test device; this app installs beside it as `com.powerpos.mobile.kotlin`.
 
-**Version:** 2.3.0 (versionCode 20300)<br>
-**APK:** [PowerPOS-kotlin-2.3.0-debug.apk](dist/PowerPOS-kotlin-2.3.0-debug.apk)<br>
-**SHA-256:** `7BF561D035E0818C9C568BAF8F437D835614D7560A5E25A4F8A7C54A3B761437`
+**Version:** 2.4.1 (versionCode 20401)<br>
+**APK:** [PowerPOS-kotlin-2.4.1-debug.apk](dist/PowerPOS-kotlin-2.4.1-debug.apk)<br>
+**SHA-256:** `C3E85A960457C87FEC8D6246935E79DD62BB61B30C0379096C856726C164286B`
 
-**GitHub release:** [PowerPOS Kotlin 2.3.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.3.0)
+**GitHub release:** [PowerPOS Kotlin 2.4.1](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.4.1)
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
 
@@ -44,6 +44,7 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 
 - **Sign in and roles** — PBKDF2-style stretched SHA-256 password hashes in the same `pbkdf2$iterations$salt$hash` format as the Java app. Administrators run the shop; Managers can edit products, add-ons and categories and apply discounts; Cashiers get the register, held bills, sales, reports and a read-only catalogue. Shop settings are Administrator-only in this build.
 - **Responsive layouts** — on short landscape screens such as the Honor X7 (533 dp tall) the register uses the full-width grid plus a bottom cart bar and scrollable cart sheet; the fixed side cart is used only when both width and height have room. Login switches to a side-by-side brand/card layout, and dialogs reserve room for the system navigation bar so action buttons stay visible.
+- **English / Thai interface** — switch instantly with the **TH / EN** control in the top bar, the language pill on the sign-in card, or **Shop settings → LANGUAGE**. Buttons, labels, dialogs, counts and snackbar messages switch without restarting the app, and the preference is stored on the device. Product, category and shop text stays as entered, and the plain-text/HTML receipt body remains in English.
 - **Register** — responsive product grid with photos, category chips, search, manual barcode lookup, stock badges and a clear add-on count on every applicable product.
 - **Add-ons** — products with options open a “Choose add-ons” sheet. Tick any combination; the unit price updates immediately. Options stack on the selected Price 1/2/3 tier. Free options show as “Free”.
 - **Cart** — add-ons appear under each line with their extra price. A product with a different add-on combination is a separate line; re-adding the same combination increases that line. Tap **Add-ons** on a line to edit it, or tap the quantity to type an exact amount.
@@ -121,17 +122,20 @@ app/src/main/java/com/powerpos/mobile/
                                   HTML5 receipt printer, dialogs
   ui/screens/                     Login, Register, Pending, Products, ProductEditor,
                                   CategoryManager, FolderImport, Sales, Reports, Settings
+  ui/i18n/AppLanguage.kt           Persisted EN/TH language and AppStrings
+  ui/i18n/LocalizedText.kt         Compose Text wrapper that applies translations
+  ui/i18n/ThaiTranslations.kt      Thai dictionary and dynamic-message rules
   ui/theme/Theme.kt               Light/dark Material 3 theme and Sarabun typography
   update/UpdateManager.kt         GitHub release check, version compare, APK download/verification
   ui/components/UpdateDialog.kt   Update prompt, progress and installer handoff
 app/src/main/res/xml/update_paths.xml   FileProvider cache path for the update APK
-app/src/test/java/...             42 JUnit/Robolectric tests
+app/src/test/java/...             48 JUnit/Robolectric tests
 docs/ADDONS.md                    Add-on design notes
 docs/screenshots/                 Captured tablet screenshots
-dist/PowerPOS-kotlin-2.3.0-debug.apk
+dist/PowerPOS-kotlin-2.4.1-debug.apk
 ```
 
-The main source set is 34 Kotlin files (~11,000 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
+The main source set is 37 Kotlin files (~11,800 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
 
 ## Build
 
@@ -156,7 +160,7 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 
 Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tpro`), and the **Xiaomi Pad 5** (`mi5tablet`), as recorded in [AGENTS.md](AGENTS.md). The device passes recorded below cover all three designated devices.
 
-`testDebugUnitTest` runs 42 tests:
+`testDebugUnitTest` runs 48 tests:
 
 - `AddOnDomainTest` — option selection keys, deduplication, tier pricing, same/different combination merging, option editing and quantity merge, removed-option rejection, validation limits, tax/discount ordering.
 - `FolderImportTest` — PowerPOS-online-compatible filename parsing, stable auto barcodes, extra-underscore unit repair, invalid filenames, immediate-subfolder grouping and scan counts.
@@ -165,6 +169,7 @@ Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tp
 - `ReceiptHtmlTest` — HTML5 document structure, 80 mm/A4 classes, receipt and add-on data, escaping (including `<script>` and newlines), optional rows omitted.
 - `RepositoryIntegrationTest` — real SQLite via Robolectric: demo seed and login, add-on snapshots through hold/resume, deactivation of removed options, stale-option checkout rejection, live price refresh, stock aggregation, sale snapshots, receipts, reports, CSV, product/option CRUD and category reassignment.
 - `FolderImportRepositoryTest` — real SQLite and app-private photos via Robolectric: new and mapped categories, product creation, barcode/description matching, filename and image validation, update-stock on/off, stock movements, image replacement cleanup and negative-stock rules.
+- `AppStringsTest` — English pass-through, Thai navigation/action labels, dynamic counts and messages, unchanged user-entered names, preserved surrounding whitespace, and language-key fallback.
 - `UpdateManagerTest` — release version comparison, APK asset selection, release parsing, malformed/insecure payload rejection and download-size formatting.
 
 The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) from an installed 2.0.99 build: automatic discovery of the GitHub release, update dialog, HTTPS download, package/version verification, the Android “Install unknown apps” permission screen, return to the app, package-installer confirmation, and a successful in-place upgrade to 2.1.0 (versionCode 20100). The same Honor X7 pass covered its short landscape register, login, add-ons, cart, hold/resume, checkout, receipt, print preview, product editor, category manager, settings and drawer sign-out. No crashes were logged.

@@ -34,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +53,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.ui.PosViewModel
+import com.powerpos.mobile.ui.i18n.AppLanguage
+import com.powerpos.mobile.ui.i18n.LocalAppStrings
+import com.powerpos.mobile.ui.i18n.Text
 import com.powerpos.mobile.ui.theme.Brand
 import com.powerpos.mobile.ui.theme.BrandSoft
 
@@ -62,6 +64,7 @@ fun LoginScreen(
     darkTheme: Boolean,
     viewModel: PosViewModel,
     onToggleTheme: () -> Unit,
+    onToggleLanguage: () -> Unit,
 ) {
     var username by rememberSaveable { mutableStateOf("admin") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -141,6 +144,7 @@ fun LoginScreen(
                         password = password,
                         onPasswordChange = { password = it },
                         onSubmit = { submit() },
+                        onToggleLanguage = onToggleLanguage,
                         modifier = Modifier.width(430.dp),
                     )
                 }
@@ -152,6 +156,7 @@ fun LoginScreen(
                     password = password,
                     onPasswordChange = { password = it },
                     onSubmit = { submit() },
+                    onToggleLanguage = onToggleLanguage,
                     modifier = Modifier
                         .padding(top = 28.dp)
                         .widthIn(max = 440.dp)
@@ -231,8 +236,10 @@ private fun LoginCard(
     password: String,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onToggleLanguage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -241,7 +248,25 @@ private fun LoginCard(
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
-            Text("Welcome back", style = MaterialTheme.typography.headlineSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Welcome back",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    onClick = onToggleLanguage,
+                    shape = CircleShape,
+                    color = BrandSoft,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        if (strings.language == AppLanguage.EN) "TH" else "EN",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
             Text(
                 "Sign in to open the register on this device.",
                 style = MaterialTheme.typography.bodySmall,
