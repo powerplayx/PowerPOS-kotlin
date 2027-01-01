@@ -361,6 +361,7 @@ fun ReceiptDialog(
                     OutlinedButton(
                         onClick = {
                             emailError = null
+                            emailInput = ReceiptEmail.DEFAULT_RECIPIENTS
                             emailOpen = true
                         },
                         enabled = !emailBusy,

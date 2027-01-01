@@ -45,12 +45,10 @@ class ReceiptEmailTest {
     }
 
     @Test
-    fun defaultRecipientsAreTheTwoPowerplayAddressesAndParseCleanly() {
+    fun recipientsStartBlankForUserEntry() {
+        assertEquals("", ReceiptEmail.DEFAULT_RECIPIENTS)
         val parsed = EmailRecipients.parse(ReceiptEmail.DEFAULT_RECIPIENTS)
-        assertEquals(
-            listOf("powerplayx@gmail.com", "powerplayx@outlook.com"),
-            parsed.addresses,
-        )
+        assertTrue(parsed.addresses.isEmpty())
         assertTrue(parsed.invalid.isEmpty())
     }
 }
