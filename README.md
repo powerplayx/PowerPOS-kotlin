@@ -6,7 +6,7 @@ This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/
 
 **Version:** 2.38.0 (versionCode 23800)<br>
 **APK:** [PowerPOS-kotlin-2.38.0-debug.apk](dist/PowerPOS-kotlin-2.38.0-debug.apk)<br>
-**SHA-256:** `F4B72B417F43D2C81D9E059C290EFA3213F529C77815497A2F91D7C4812FD33`
+**SHA-256:** `F4B72B417F43D2C81D9E059C290EFA3213F529C77815497A2F91D57C4812FD33`
 
 **GitHub release:** [PowerPOS Kotlin 2.38.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.38.0)
 
