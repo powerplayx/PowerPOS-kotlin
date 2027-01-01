@@ -139,8 +139,8 @@ class ReceiptHtmlTest {
 
         assertTrue(html80.contains("html, body { margin: 0; padding: 0; background: #fff; color: #000; }"))
         assertTrue(html80.contains("font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact;"))
-        assertTrue(html80.contains(".receipt-80mm { padding: 4mm 4mm 5mm; font-size: 11pt; line-height: 1.45; }"))
-        assertTrue(htmlA4.contains(".receipt-a4 { padding: 12mm 13mm 14mm; font-size: 11pt; line-height: 1.45; }"))
+        assertTrue(html80.contains(".receipt-80mm { padding: 4mm 4mm 5mm; font-size: 11pt; line-height: 1.25; }"))
+        assertTrue(htmlA4.contains(".receipt-a4 { padding: 12mm 13mm 14mm; font-size: 11pt; line-height: 1.25; }"))
         assertTrue(html80.contains(".receipt-item-option { margin-top: 0.3mm; padding-left: 3mm; font-size: 0.94em; overflow-wrap: anywhere; }"))
         assertTrue(html80.contains(".receipt-grand strong { font-size: 1.45em; font-weight: 800; text-align: right; white-space: nowrap; }"))
         assertTrue(html80.contains(".qr-caption { font-size: 1em; font-weight: 800; }"))

@@ -19,8 +19,8 @@ object ReceiptHtml {
         html, body { margin: 0; padding: 0; background: #fff; color: #000; }
         body { font-family: "Inter", "Roboto", "Noto Sans Thai", "Noto Sans", "Droid Sans", sans-serif; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .receipt { width: 100%; margin: 0 auto; color: #000; }
-        .receipt-80mm { padding: 4mm 4mm 5mm; font-size: 11pt; line-height: 1.45; }
-        .receipt-a4 { padding: 12mm 13mm 14mm; font-size: 11pt; line-height: 1.45; }
+        .receipt-80mm { padding: 4mm 4mm 5mm; font-size: 11pt; line-height: 1.25; }
+        .receipt-a4 { padding: 12mm 13mm 14mm; font-size: 11pt; line-height: 1.25; }
         .receipt-brand { text-align: center; margin-bottom: 4mm; }
         .receipt-80mm .receipt-logo { display: block; width: 80%; max-width: 80%; height: auto; max-height: 28mm; margin: 0 auto 2.5mm; object-fit: contain; }
         .receipt-brand h1 { margin: 0; font-size: 1.45em; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
