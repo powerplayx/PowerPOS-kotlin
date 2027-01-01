@@ -180,9 +180,13 @@ On 2027-01-01 the 2.2.0 build was installed in place on all three designated dev
 
 On 2027-01-01 the 2.3.0 build was installed in place on all three designated devices without clearing app data, and the folder-import flow was exercised on each. Each device selected `PowerPOS-import-test` from Downloads in Android’s folder picker; the scan showed 2 category folders, 4 JPGs and 3 ready (one auto barcode and one repaired filename), with a root-level JPG and an empty folder ignored. Importing created 3 products and 2 new categories, reported 1 issue for `broken.jpg`, and the new Import Test Drinks and Import Test Snacks categories with their Iced Tea, Auto Tea and Mango products appeared in the catalogue. The three test products and two test categories were then removed through the app, returning the demo catalogue to 27 products. No app crashes were logged.
 
-The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocks ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. See [AGENTS.md](AGENTS.md) for the workaround.
+On 2027-01-01 the 2.4.1 build’s English/Thai interface was verified on all three designated devices. Each was updated in place without clearing app data and checked for the TH/EN top-bar control, the language pill on the sign-in card (side-by-side on the Honor X7 and stacked on the Mi 10T Pro), and the Shop settings language chips; the UI switched immediately and the choice survived a force-stop/restart. Thai was checked on the register, login, products, categories, product editor, folder-import dialog, add-ons sheet, cart, checkout, sales, reports and settings; the devices were then returned to English. No app crashes were logged. Product, category and shop text stays as entered, and the printed receipt body remains in English.
 
-The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, then 2.2.0 and 2.3.0 on 2027-01-01.
+On the Xiaomi Mi 10T Pro the in-app updater found v2.4.1 and downloaded and verified the APK; after enabling “Install unknown apps” for PowerPOS (including MIUI’s security warning), the final build was installed in place with `adb install -r`. Shell input injection remained blocked, so the Mi UI was driven with an accessibility helper.
+
+The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS. See [AGENTS.md](AGENTS.md).
+
+The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, 2.2.0, 2.3.0 and 2.4.1 on 2027-01-01.
 
 ## Data
 
