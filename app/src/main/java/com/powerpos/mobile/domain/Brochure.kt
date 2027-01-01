@@ -15,6 +15,16 @@ object Brochure {
     const val FILE_NAME = "PowerPOS-Product-Menu.pdf"
     const val UNCATEGORISED = "Uncategorised"
 
+    /**
+     * Payload for the QR printed on a brochure card. It is the product's
+     * scannable barcode, so the PowerPOS product scanner can add the item.
+     * A blank or invalid barcode has no usable payload.
+     */
+    fun productQrContent(product: Product): String? {
+        val code = ProductCode.normalize(product.barcode)
+        return code.takeIf { ProductCode.isValid(it) }
+    }
+
     fun sections(categories: List<Category>, products: List<Product>): List<BrochureSection> {
         val activeProducts = products.filter { it.active }
         if (activeProducts.isEmpty()) return emptyList()

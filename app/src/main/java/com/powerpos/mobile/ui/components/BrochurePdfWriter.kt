@@ -20,6 +20,7 @@ import com.powerpos.mobile.domain.Brochure
 import com.powerpos.mobile.domain.BrochureSection
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.Product
+import com.powerpos.mobile.domain.QrSvg
 import com.powerpos.mobile.domain.Shop
 import java.io.File
 import java.io.FileOutputStream
@@ -61,6 +62,8 @@ private const val CARD_TIER_BASELINE = 67.5f
 private const val CARD_TIER_STEP = 9.2f
 private const val THUMBNAIL_TARGET = 220
 private const val COVER_PHOTO_TARGET = 420
+private const val PRODUCT_QR_SIZE = 34f
+private const val PRODUCT_QR_TEXT_GAP = 4f
 private const val MAX_INDEX_ROWS = 22
 private const val COVER_PANEL_LEFT = 24f
 private const val COVER_PANEL_TOP = 22f
@@ -652,6 +655,15 @@ class BrochurePdfWriter(private val context: Context) {
 
         val textLeft = thumb.right + THUMB_TEXT_GAP
         val textWidth = card.right - CARD_PADDING - textLeft
+        val qrContent = Brochure.productQrContent(product)
+        val qrRect = qrContent?.let { content ->
+            RectF(
+                card.right - CARD_PADDING - PRODUCT_QR_SIZE,
+                card.bottom - CARD_PADDING - PRODUCT_QR_SIZE,
+                card.right - CARD_PADDING,
+                card.bottom - CARD_PADDING,
+            )
+        }
         val name = product.description.trim().ifBlank { "Item" }
         val nameLayout = leftLayout(
             text = name,
@@ -662,13 +674,21 @@ class BrochurePdfWriter(private val context: Context) {
         )
         drawLayout(canvas, nameLayout, textLeft, cardTop + CARD_NAME_TOP)
 
+        if (qrRect != null && qrContent != null) {
+            drawProductQr(canvas, qrContent, qrRect)
+        }
+        val lowerWidth = if (qrRect != null) {
+            (qrRect.left - PRODUCT_QR_TEXT_GAP - textLeft).coerceAtLeast(40f)
+        } else {
+            textWidth
+        }
         val priceText = Money.money(product.price1, symbol)
-        val fittedPrice = elideToWidth(priceText, pricePaint, textWidth)
+        val fittedPrice = elideToWidth(priceText, pricePaint, lowerWidth)
         val priceBaseline = cardTop + CARD_PRICE_BASELINE
         canvas.drawText(fittedPrice, textLeft, priceBaseline, pricePaint)
         if (fittedPrice == priceText && product.unit.isNotBlank()) {
             val mainWidth = pricePaint.measureText(fittedPrice)
-            val available = textWidth - mainWidth
+            val available = lowerWidth - mainWidth
             if (available > 14f) {
                 val unitText = ellipsize(" / ${product.unit.trim()}", unitPaint, available)
                 canvas.drawText(unitText, textLeft + mainWidth, priceBaseline, unitPaint)
@@ -682,11 +702,41 @@ class BrochurePdfWriter(private val context: Context) {
         tiers.take(2).forEachIndexed { index, tier ->
             val baseline = cardTop + CARD_TIER_BASELINE + index * CARD_TIER_STEP
             canvas.drawText(
-                elideToWidth(tier, tierPaint, textWidth),
+                elideToWidth(tier, tierPaint, lowerWidth),
                 textLeft,
                 baseline,
                 tierPaint,
             )
+        }
+    }
+
+    private fun drawProductQr(canvas: Canvas, content: String, destination: RectF) {
+        val matrix = runCatching { QrSvg.matrix(content) }.getOrNull() ?: return
+        val quietBackground = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        canvas.drawRect(destination, quietBackground)
+        val module = destination.width() / matrix.width
+        val modulePaint = Paint().apply {
+            color = Color.BLACK
+            style = Paint.Style.FILL
+            isAntiAlias = false
+        }
+        for (row in 0 until matrix.height) {
+            var column = 0
+            while (column < matrix.width) {
+                if (!matrix.get(column, row)) {
+                    column++
+                    continue
+                }
+                val start = column
+                while (column < matrix.width && matrix.get(column, row)) column++
+                canvas.drawRect(
+                    destination.left + start * module,
+                    destination.top + row * module,
+                    destination.left + column * module,
+                    destination.top + (row + 1) * module,
+                    modulePaint,
+                )
+            }
         }
     }
 

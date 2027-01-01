@@ -1,6 +1,7 @@
 package com.powerpos.mobile.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,15 +71,32 @@ class BrochureTest {
         )
     }
 
+    @Test
+    fun productQrContentIsTheTrimmedScannableBarcode() {
+        assertEquals("8850001234567", Brochure.productQrContent(product(1, "Pad Thai", barcode = " 8850001234567 ")))
+        assertEquals("0029", Brochure.productQrContent(product(2, "Thai tea", barcode = "0029")))
+    }
+
+    @Test
+    fun productQrContentIsOmittedForBlankOrInvalidBarcodes() {
+        assertNull(Brochure.productQrContent(product(1, "Blank barcode", barcode = "")))
+        assertNull(Brochure.productQrContent(product(2, "Spaces", barcode = "   ")))
+        assertNull(Brochure.productQrContent(product(3, "URL", barcode = "https://example.com/item")))
+        assertNull(Brochure.productQrContent(product(4, "Leading punctuation", barcode = "-0029")))
+        assertNull(Brochure.productQrContent(product(5, "Too long", barcode = "A".repeat(ProductCode.MAX_LENGTH + 1))))
+    }
+
     private fun product(
         id: Long,
         description: String,
         categoryId: Long? = null,
         active: Boolean = true,
+        barcode: String = "",
     ) = Product(
         id = id,
         shopId = 1,
         categoryId = categoryId,
+        barcode = barcode,
         description = description,
         active = active,
     )
