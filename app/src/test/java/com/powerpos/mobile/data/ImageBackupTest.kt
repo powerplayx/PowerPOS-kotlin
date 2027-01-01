@@ -158,6 +158,23 @@ class ImageBackupTest {
     }
 
     @Test
+    fun writesTheShopSettingsJsonWithApplicationJsonMimeType() {
+        val root = tempDirectory()
+        try {
+            val store = FakeStore()
+            val backup = ImageBackup(store, File(root, "manifest.tsv")) { it.readBytes() }
+            val json = "{\n  \"schema_version\": 1\n}\n"
+
+            backup.backupSettings(json)
+
+            assertEquals(json, store.files["shopsetting.json"]?.decodeToString())
+            assertEquals("application/json", store.mimeTypes["shopsetting.json"])
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun unavailableStorageNeverWritesAndReportsZeroCopies() {
         val root = tempDirectory()
         try {

@@ -76,6 +76,13 @@ class ImageBackup(
         if (store.available) store.delete(LOGO_NAME)
     }
 
+    /** Writes the current shop-settings snapshot as Download/PowerPOS/shopsetting.json. */
+    @Synchronized
+    fun backupSettings(json: String) {
+        if (!store.available) return
+        store.upsert(SETTINGS_NAME, "application/json", json.toByteArray(Charsets.UTF_8))
+    }
+
     /**
      * Reconciles the shared product photos and logo with the current product
      * data. Returns how many new/changed files were written (the logo counts
@@ -176,6 +183,7 @@ class ImageBackup(
     companion object {
         const val FOLDER_NAME = "PowerPOS"
         const val LOGO_NAME = "shoplogo.png"
+        const val SETTINGS_NAME = "shopsetting.json"
         val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
     }
 }

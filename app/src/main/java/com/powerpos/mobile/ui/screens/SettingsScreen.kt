@@ -349,7 +349,7 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Copies of the shop logo (shoplogo.png) and every product photo are saved here for zip backup. Product photos use the import name barcode_description_qty_unit_price1_price2_price3.jpg from current product data; working images stay private.",
+                    "Copies of the shop logo (shoplogo.png), every product photo and the shop settings (shopsetting.json) are saved here for zip backup. Product photos use the import name barcode_description_qty_unit_price1_price2_price3.jpg from current product data; working images stay private.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp),

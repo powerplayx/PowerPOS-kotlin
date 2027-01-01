@@ -10,6 +10,7 @@ import com.powerpos.mobile.domain.FolderImportSourceFile
 import com.powerpos.mobile.domain.ImageParser
 import com.powerpos.mobile.domain.Product
 import com.powerpos.mobile.domain.ProductBackupName
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,6 +69,11 @@ class ImageBackupRepositoryTest {
         assertTrue(store.files.containsKey(expected))
         assertArrayEquals(File(product.imagePath).readBytes(), store.files[expected])
         assertTrue(ImageParser.parse(expected).ok)
+        val settings = JSONObject(store.files["shopsetting.json"]!!.decodeToString())
+        assertEquals(1, settings.getInt("schema_version"))
+        assertEquals("POWERPOS", settings.getJSONObject("shop").getString("code"))
+        assertEquals("PowerPOS Demo Shop", settings.getJSONObject("shop").getString("name"))
+        assertEquals("shoplogo.png", settings.getJSONObject("shop").getString("logo_file"))
     }
 
     @Test
@@ -81,8 +87,9 @@ class ImageBackupRepositoryTest {
 
         assertTrue(result.available)
         assertEquals(productCount + 1, result.copied)
-        assertEquals(productCount + 2, store.files.size)
+        assertEquals(productCount + 3, store.files.size)
         assertTrue(store.files.containsKey("shoplogo.png"))
+        assertTrue(store.files.containsKey("shopsetting.json"))
         assertFalse(store.files.containsKey("obsolete-private-name.jpg"))
         assertEquals("keep", store.files["notes.txt"]?.decodeToString())
         for (product in repo.getProducts(shop.id).filter { it.imagePath.isNotBlank() }) {
@@ -198,6 +205,48 @@ class ImageBackupRepositoryTest {
         assertNotNull(product)
         assertEquals(filename, ProductBackupName.forProduct(product!!))
         assertArrayEquals(jpeg, store.files[filename])
+    }
+
+    @Test
+    fun savingShopSettingsRefreshesShopSettingJson() {
+        val updated = repo.saveShop(
+            repo.getShop()!!.copy(
+                name = "Settings Backup Shop",
+                phone = "+66 80 000 0000",
+                email = "backup@example.com",
+                vatPercent = 7.5,
+                serviceChargePercent = 10.0,
+                allowNegativeStock = true,
+                promptPayId = "0812345678",
+                promptPayName = "QR Test",
+                kitchenPrinterHosts = "10.0.0.5; 10.0.0.6",
+                kitchenPrinterPort = 9101,
+                kitchenPrinterLabel = "Line",
+                kitchenPrinterCodePage = 21,
+            ),
+        )
+        assertEquals("Settings Backup Shop", updated.name)
+
+        val json = JSONObject(store.files["shopsetting.json"]!!.decodeToString()).getJSONObject("shop")
+        assertEquals("Settings Backup Shop", json.getString("name"))
+        assertEquals("+66 80 000 0000", json.getString("phone"))
+        assertEquals("backup@example.com", json.getString("email"))
+        assertEquals(7.5, json.getDouble("vat_percent"), 0.0)
+        assertEquals(10.0, json.getDouble("service_charge_percent"), 0.0)
+        assertTrue(json.getBoolean("allow_negative_stock"))
+        assertEquals("0812345678", json.getString("promptpay_id"))
+        assertEquals("QR Test", json.getString("promptpay_name"))
+        val kitchen = json.getJSONObject("kitchen_printer")
+        assertEquals("[\"10.0.0.5\",\"10.0.0.6\"]", kitchen.getJSONArray("hosts").toString())
+        assertEquals(9101, kitchen.getInt("port"))
+        assertEquals("Line", kitchen.getString("label"))
+        assertEquals(21, kitchen.getInt("code_page"))
+        assertEquals("shoplogo.png", json.getString("logo_file"))
+
+        repo.saveShop(repo.getShop()!!, removeLogo = true)
+        val withoutLogo = JSONObject(store.files["shopsetting.json"]!!.decodeToString()).getJSONObject("shop")
+        assertEquals("", withoutLogo.getString("logo_file"))
+        assertFalse(store.files.containsKey("shoplogo.png"))
     }
 
     @Test

@@ -109,7 +109,7 @@ class PosRepository(
             seedMenu(shop)
         }
         seedDemoAddOns(shop.id)
-        refreshImageBackup()
+        runCatching { syncImagesToBackup() }
     }
 
     private fun createShop(code: String, name: String, address: String): Long {
@@ -196,6 +196,7 @@ class PosRepository(
         }
         if (existing.imagePath != logoPath) ShopLogo.delete(appContext, existing.imagePath)
         if (logoBytes != null || removeLogo || existing.imagePath != logoPath) syncLogoBackup()
+        syncSettingsBackup()
         if (logoBytes != null || removeLogo) setMeta(META_DEMO_LOGO_SEEDED, "1")
         return getShop() ?: shop.copy(imagePath = logoPath)
     }
@@ -216,6 +217,7 @@ class PosRepository(
             if (changed < 1) throw IllegalArgumentException("This shop is not available.")
             setMeta(META_DEMO_LOGO_SEEDED, "1")
             syncLogoBackup()
+            syncSettingsBackup()
             getShop() ?: shop.copy(imagePath = target.absolutePath)
         }.getOrDefault(shop)
     }
@@ -895,9 +897,16 @@ class PosRepository(
      * Reconciles the shared Download/PowerPOS folder with current product data.
      * Product photos use the folder-import name
      * `barcode_description_qty_unit_price1_price2_price3.jpg`; the logo stays
-     * `shoplogo.png`.
+     * `shoplogo.png` and the current shop settings are written to
+     * `shopsetting.json`.
      */
     fun syncImagesToBackup(): ImageBackupSyncResult {
+        val result = syncProductImages()
+        syncSettingsBackup()
+        return result
+    }
+
+    private fun syncProductImages(): ImageBackupSyncResult {
         val logo = getShop()?.imagePath?.let { ShopLogo.file(appContext, it) }
         val copied = imageBackup.sync(imageBackupProducts(), logo)
         return ImageBackupSyncResult(copied = copied, available = imageBackup.available)
@@ -914,7 +923,14 @@ class PosRepository(
     }
 
     private fun refreshImageBackup() {
-        runCatching { syncImagesToBackup() }
+        runCatching { syncProductImages() }
+    }
+
+    private fun syncSettingsBackup() {
+        runCatching {
+            val shop = getShop() ?: return@runCatching
+            imageBackup.backupSettings(ShopSettingsBackup.json(shop))
+        }
     }
 
     private fun syncLogoBackup() {
