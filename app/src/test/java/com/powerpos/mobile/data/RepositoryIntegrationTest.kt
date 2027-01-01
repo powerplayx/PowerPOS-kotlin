@@ -186,7 +186,7 @@ class RepositoryIntegrationTest {
         assertEquals(1, repo.getDayStats(shop.id).bills)
         assertEquals(304.95, repo.getDayStats(shop.id).revenue, 0.001)
 
-        // --- product + add-on editor create/update, and category reassignment ---
+        // --- product + add-on editor create/update, and category deletion ---
         val category = repo.saveCategory(shop.id, 0, "Test drinks", "#123456")
         val product = repo.saveProduct(
             Product(
@@ -225,13 +225,12 @@ class RepositoryIntegrationTest {
         assertEquals(sodaOptions[0].id, editedOptions.single().id)
         assertEquals(6.0, editedOptions.single().price, 0.001)
         assertTrue(repo.getAllOptions(product.id).any { it.id == sodaOptions[1].id && !it.active })
-        val moved = repo.deleteCategory(shop.id, category.id)
-        assertEquals(1, moved)
+        val deleted = repo.deleteCategory(shop.id, category.id)
+        assertEquals(1, deleted.productsDeleted)
         assertNull(repo.getCategory(category.id))
-        assertNull(repo.getProduct(product.id)!!.categoryId)
-        val deletion = repo.deleteProducts(shop.id, listOf(product.id))
-        assertEquals(1, deletion.productsDeleted)
-        assertEquals(0, repo.getProducts(shop.id).count { it.id == product.id })
+        assertNull(repo.getProduct(product.id))
+        assertTrue(repo.getAllOptions(product.id).isEmpty())
+        assertFalse(repo.getProducts(shop.id, includeInactive = true).any { it.id == product.id })
     }
 
     @Test

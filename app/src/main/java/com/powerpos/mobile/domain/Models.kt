@@ -245,6 +245,12 @@ data class ProductDeleteResult(
     val imagesKeptShared: Int = 0,
 )
 
+data class CategoryDeleteResult(
+    val productsDeleted: Int = 0,
+    val imagesDeleted: Int = 0,
+    val imagesKeptShared: Int = 0,
+)
+
 data class ImportOutcome(
     val ok: Boolean,
     val updated: Boolean,

@@ -61,8 +61,9 @@ import com.powerpos.mobile.ui.components.Pill
 import com.powerpos.mobile.ui.theme.BrandSoft
 
 /**
- * Category administration for the register tabs. Products are never deleted
- * with a category; they move to Uncategorised, matching the original app.
+ * Category administration for the register tabs. Deleting a category also
+ * deletes its products, their add-ons and their stored photos; sale history
+ * keeps its item snapshots.
  */
 @Composable
 fun CategoryManagerDialog(
@@ -111,7 +112,7 @@ fun CategoryManagerDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Categories", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Tabs at the top of the register. Deleting one moves its products to Uncategorised.",
+                            "Tabs at the top of the register. Deleting a category also deletes its products and stored photos.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -228,20 +229,24 @@ fun CategoryManagerDialog(
         ConfirmDialog(
             title = "Delete \"${category.name}\"?",
             message = if (category.productCount > 0) {
-                "${category.productCount} product${if (category.productCount == 1) "" else "s"} will move to Uncategorised. Sales history and product photos are not changed."
+                "Deleting this category will permanently delete ${category.productCount} product${if (category.productCount == 1) "" else "s"} and any stored photos. Sales history is kept. This cannot be undone."
             } else {
-                "This empty category will be removed from the register. Sales history is not changed."
+                "This empty category will be permanently deleted. Sales history is kept."
             },
             confirmLabel = "Delete category",
             destructive = true,
             onConfirm = {
                 deleteTarget = null
                 viewModel.deleteCategory(category.id) { result ->
-                    result.onSuccess {
-                        viewModel.notify(
-                            if (category.productCount > 0) "Category deleted · ${category.productCount} product${if (category.productCount == 1) "" else "s"} moved to Uncategorised."
-                            else "Category deleted.",
-                        )
+                    result.onSuccess { deleted ->
+                        val message = when {
+                            deleted.productsDeleted > 0 && deleted.imagesDeleted > 0 ->
+                                "Category deleted · ${deleted.productsDeleted} product${if (deleted.productsDeleted == 1) "" else "s"} and ${deleted.imagesDeleted} photo${if (deleted.imagesDeleted == 1) "" else "s"} deleted."
+                            deleted.productsDeleted > 0 ->
+                                "Category deleted · ${deleted.productsDeleted} product${if (deleted.productsDeleted == 1) "" else "s"} deleted."
+                            else -> "Category deleted."
+                        }
+                        viewModel.notify(message)
                     }.onFailure { viewModel.notify(it.message ?: "The category could not be deleted.") }
                 }
             },

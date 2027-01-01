@@ -12,6 +12,7 @@ import android.util.Base64
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Category
+import com.powerpos.mobile.domain.CategoryDeleteResult
 import com.powerpos.mobile.domain.DayStats
 import com.powerpos.mobile.domain.FolderImportFile
 import com.powerpos.mobile.domain.FolderImportFolderReport
@@ -288,24 +289,83 @@ class PosRepository(context: Context) {
     private fun categorySlugExists(shopId: Long, slug: String): Boolean =
         scalarLong("SELECT COUNT(*) FROM categories WHERE shop_id = $shopId AND slug = '${slug.replace("'", "''")}'") > 0
 
-    /** Deletes a category and moves its products to Uncategorised; sales history is untouched. */
-    fun deleteCategory(shopId: Long, categoryId: Long): Int {
-        val category = getCategory(categoryId) ?: throw IllegalArgumentException("Category not found.")
-        if (category.id != categoryId) throw IllegalArgumentException("Category not found.")
+    /**
+     * Permanently deletes a category, every product assigned to it, their
+     * add-ons, and their stored photos when no remaining product shares a photo.
+     * Completed sales and held-bill snapshots are kept as history.
+     */
+    fun deleteCategory(shopId: Long, categoryId: Long): CategoryDeleteResult {
+        val exists = db.rawQuery(
+            "SELECT 1 FROM categories WHERE id = ? AND shop_id = ? LIMIT 1",
+            arrayOf(categoryId.toString(), shopId.toString()),
+        ).use { it.moveToFirst() }
+        if (!exists) throw IllegalArgumentException("Category not found in this shop.")
+
+        val imagePaths = linkedSetOf<String>()
+        var productsDeleted = 0
         db.beginTransaction()
         try {
-            val products = ContentValues().apply {
-                putNull("category_id")
-                put("updated_at", now())
+            db.rawQuery(
+                "SELECT image_path FROM products WHERE shop_id = ? AND category_id = ?",
+                arrayOf(shopId.toString(), categoryId.toString()),
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val path = cursor.getString(0)
+                    if (!path.isNullOrBlank()) imagePaths += path
+                }
             }
-            val moved = db.update("products", products, "category_id = ? AND shop_id = ?", arrayOf(categoryId.toString(), shopId.toString()))
-            db.delete("categories", "id = ? AND shop_id = ?", arrayOf(categoryId.toString(), shopId.toString()))
+            db.delete(
+                "product_options",
+                "product_id IN (SELECT id FROM products WHERE shop_id = ? AND category_id = ?)",
+                arrayOf(shopId.toString(), categoryId.toString()),
+            )
+            productsDeleted = db.delete(
+                "products",
+                "shop_id = ? AND category_id = ?",
+                arrayOf(shopId.toString(), categoryId.toString()),
+            )
+            val categoriesDeleted = db.delete(
+                "categories",
+                "id = ? AND shop_id = ?",
+                arrayOf(categoryId.toString(), shopId.toString()),
+            )
+            if (categoriesDeleted != 1) throw IllegalStateException("The category could not be deleted.")
             db.setTransactionSuccessful()
-            return moved
         } finally {
             db.endTransaction()
         }
+
+        var imagesDeleted = 0
+        var imagesKeptShared = 0
+        for (path in imagePaths) {
+            val file = File(path)
+            if (!isProductImageFile(file)) continue
+            if (countProductImageReferences(path) > 0) {
+                imagesKeptShared++
+            } else if (file.delete()) {
+                imagesDeleted++
+            } else {
+                imagesKeptShared++
+            }
+        }
+        return CategoryDeleteResult(
+            productsDeleted = productsDeleted,
+            imagesDeleted = imagesDeleted,
+            imagesKeptShared = imagesKeptShared,
+        )
     }
+
+    private fun isProductImageFile(file: File): Boolean {
+        if (!file.isFile) return false
+        val root = runCatching { File(appContext.filesDir, "products").canonicalFile }.getOrNull() ?: return false
+        val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return false
+        return canonical.path.startsWith(root.path + File.separator)
+    }
+
+    private fun countProductImageReferences(path: String): Long =
+        db.rawQuery("SELECT COUNT(*) FROM products WHERE image_path = ?", arrayOf(path)).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+        }
 
     private fun normalizeColor(color: String): String {
         val text = color.trim()

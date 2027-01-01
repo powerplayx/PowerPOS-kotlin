@@ -13,6 +13,7 @@ import com.powerpos.mobile.PowerPosApp
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Category
+import com.powerpos.mobile.domain.CategoryDeleteResult
 import com.powerpos.mobile.domain.DayStats
 import com.powerpos.mobile.domain.FolderImportReport
 import com.powerpos.mobile.domain.FolderImportScan
@@ -577,7 +578,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteCategory(id: Long, onResult: (Result<Int>) -> Unit) {
+    fun deleteCategory(id: Long, onResult: (Result<CategoryDeleteResult>) -> Unit) {
         if (_state.value.user?.canManage != true) {
             onResult(Result.failure(IllegalArgumentException("Only an Administrator or Manager can manage categories.")))
             return
@@ -585,9 +586,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         val shop = _state.value.shop ?: return
         viewModelScope.launch {
             try {
-                val moved = withContext(Dispatchers.IO) { repo.deleteCategory(shop.id, id) }
+                val deleted = withContext(Dispatchers.IO) { repo.deleteCategory(shop.id, id) }
                 refreshData()
-                onResult(Result.success(moved))
+                onResult(Result.success(deleted))
             } catch (exception: Exception) {
                 onResult(Result.failure(exception))
             }

@@ -34,6 +34,10 @@ class AppStringsTest {
         assertEquals("อนุญาตให้ใช้กล้อง", thai.t("Allow camera"))
         assertEquals("กำลังเปิดกล้อง…", thai.t("Starting camera…"))
         assertEquals("ค้นหา พิมพ์ หรือสแกนบาร์โค้ด", thai.t("Search, type or scan a barcode"))
+        assertEquals(
+            "แท็บด้านบนของหน้าขาย การลบหมวดหมู่จะลบสินค้าและรูปภาพที่จัดเก็บไว้ด้วย",
+            thai.t("Tabs at the top of the register. Deleting a category also deletes its products and stored photos."),
+        )
     }
 
     @Test
@@ -58,6 +62,16 @@ class AppStringsTest {
         assertEquals("1 ส่วนเสริมที่เลือก", thai.t("1 add-on selected"))
         assertEquals("Dish · ไม่มีบาร์โค้ด", thai.t("Dish · No barcode"))
         assertEquals("ไม่จัดหมวดหมู่ · 0029", thai.t("Uncategorised · 0029"))
+        assertEquals(
+            "การลบหมวดหมู่นี้จะลบ 2 สินค้าและรูปภาพที่จัดเก็บไว้อย่างถาวร ประวัติการขายยังคงอยู่ และไม่สามารถย้อนกลับได้",
+            thai.t("Deleting this category will permanently delete 2 products and any stored photos. Sales history is kept. This cannot be undone."),
+        )
+        assertEquals("ลบหมวดหมู่แล้ว · ลบ 2 สินค้าและ 3 รูปภาพ", thai.t("Category deleted · 2 products and 3 photos deleted."))
+        assertEquals("ลบหมวดหมู่แล้ว · ลบ 1 สินค้า", thai.t("Category deleted · 1 product deleted."))
+        assertEquals(
+            "หมวดหมู่ว่างนี้จะถูกลบอย่างถาวร ประวัติการขายยังคงอยู่",
+            thai.t("This empty category will be permanently deleted. Sales history is kept."),
+        )
     }
 
     @Test

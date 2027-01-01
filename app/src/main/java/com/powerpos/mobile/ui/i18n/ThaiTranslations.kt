@@ -78,7 +78,7 @@ internal object ThaiTranslations {
         "Out of stock" to "สินค้าหมด",
         "No add-ons" to "ไม่มีส่วนเสริม",
         "Clear product search" to "ล้างการค้นหาสินค้า",
-        "Tabs at the top of the register. Deleting one moves its products to Uncategorised." to "แท็บด้านบนของหน้าขาย การลบหมวดหมู่จะย้ายสินค้าไปไว้ที่ 'ไม่จัดหมวดหมู่'",
+        "Tabs at the top of the register. Deleting a category also deletes its products and stored photos." to "แท็บด้านบนของหน้าขาย การลบหมวดหมู่จะลบสินค้าและรูปภาพที่จัดเก็บไว้ด้วย",
         "No categories yet. Add one to group products on the register." to "ยังไม่มีหมวดหมู่ เพิ่มหมวดหมู่เพื่อจัดกลุ่มสินค้าบนหน้าขาย",
         "Add category" to "เพิ่มหมวดหมู่",
         "Edit category" to "แก้ไขหมวดหมู่",
@@ -448,7 +448,7 @@ internal object ThaiTranslations {
         "The folder could not be scanned." to "ไม่สามารถสแกนโฟลเดอร์ได้",
         "The folders could not be imported." to "ไม่สามารถนำเข้าโฟลเดอร์ได้",
         "The product and its add-ons disappear from the register. Held bills or reports that reference it keep their stored names, and the sale history is not changed." to "สินค้าและส่วนเสริมจะหายไปจากหน้าขาย บิลที่พักไว้หรือรายงานที่อ้างอิงสินค้านี้จะยังเก็บชื่อเดิม และประวัติการขายไม่เปลี่ยนแปลง",
-        "This empty category will be removed from the register. Sales history is not changed." to "หมวดหมู่ว่างนี้จะถูกลบออกจากหน้าขาย ประวัติการขายไม่เปลี่ยนแปลง",
+        "This empty category will be permanently deleted. Sales history is kept." to "หมวดหมู่ว่างนี้จะถูกลบอย่างถาวร ประวัติการขายยังคงอยู่",
         "Try a different category or clear the search. Barcode entry also matches the product code." to "ลองหมวดหมู่อื่นหรือล้างการค้นหา การกรอกบาร์โค้ดยังค้นหาด้วยรหัสสินค้าได้",
         "Type the barcode printed on the product or receipt. Manual entry checks the same local catalogue." to "พิมพ์บาร์โค้ดที่พิมพ์บนสินค้าหรือใบเสร็จ การกรอกเองจะตรวจสอบแคตตาล็อกภายในเครื่องเดียวกัน",
         "auto barcode" to "บาร์โค้ดอัตโนมัติ",
@@ -551,11 +551,14 @@ internal object ThaiTranslations {
         Rule(Regex("""^After (.+) discount · before service/VAT$""")) { m ->
             "หลังหักส่วนลด ${m.groupValues[1]} · ก่อนค่าบริการ/VAT"
         },
-        Rule(Regex("""^(\d+) products? will move to Uncategorised\. Sales history and product photos are not changed\.$""")) { m ->
-            "${m.groupValues[1]} สินค้าจะถูกย้ายไป 'ไม่จัดหมวดหมู่' ประวัติการขายและรูปสินค้าไม่เปลี่ยนแปลง"
+        Rule(Regex("""^Deleting this category will permanently delete (\d+) products? and any stored photos\. Sales history is kept\. This cannot be undone\.$""")) { m ->
+            "การลบหมวดหมู่นี้จะลบ ${m.groupValues[1]} สินค้าและรูปภาพที่จัดเก็บไว้อย่างถาวร ประวัติการขายยังคงอยู่ และไม่สามารถย้อนกลับได้"
         },
-        Rule(Regex("""^Category deleted · (\d+) products? moved to Uncategorised\.$""")) { m ->
-            "ลบหมวดหมู่แล้ว · ย้าย ${m.groupValues[1]} สินค้าไป 'ไม่จัดหมวดหมู่'"
+        Rule(Regex("""^Category deleted · (\d+) products? and (\d+) photos? deleted\.$""")) { m ->
+            "ลบหมวดหมู่แล้ว · ลบ ${m.groupValues[1]} สินค้าและ ${m.groupValues[2]} รูปภาพ"
+        },
+        Rule(Regex("""^Category deleted · (\d+) products? deleted\.$""")) { m ->
+            "ลบหมวดหมู่แล้ว · ลบ ${m.groupValues[1]} สินค้า"
         },
         Rule(Regex("""^(\d+) of (\d+) selected$""")) { m -> "เลือกแล้ว ${m.groupValues[1]} จาก ${m.groupValues[2]}" },
         Rule(Regex("""^Import (\d+) folders?$""")) { m -> "นำเข้า ${m.groupValues[1]} โฟลเดอร์" },
