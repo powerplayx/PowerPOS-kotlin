@@ -96,7 +96,7 @@ private val WHITE = Color.WHITE
  * Draws the exported product-menu brochure as an A4 PDF in a magazine style:
  * a deep-green, cream and gold photo-collage cover with the category index,
  * photo-led category openers, and two-column product cards grouped by
- * category with photos, descriptions, unit, Walk-in price and Member/VIP
+ * category with photos, descriptions, unit, primary price amount and Member/VIP
  * tiers when they are configured.
  */
 class BrochurePdfWriter(private val context: Context) {
@@ -355,7 +355,7 @@ class BrochurePdfWriter(private val context: Context) {
                 strokeWidth = 0.8f
             },
         )
-        val legend = "Prices in $symbol  ·  Walk-in, Member and VIP tiers are shown when set."
+        val legend = "Prices in $symbol  ·  Member and VIP prices are shown when set."
         val legendPaint = textPaint(fonts.regular, 8.2f, MUTED, Paint.Align.CENTER)
         canvas.drawText(ellipsize(legend, legendPaint, CONTENT_WIDTH), center, legendBaseline, legendPaint)
         val datePaint = textPaint(fonts.regular, 8.0f, GOLD_DARK, Paint.Align.CENTER)
@@ -758,7 +758,7 @@ class BrochurePdfWriter(private val context: Context) {
         )
         drawLayout(canvas, nameLayout, textLeft, cardTop + CARD_NAME_TOP)
 
-        val priceText = "Walk-in ${Money.money(product.price1, symbol)}"
+        val priceText = Money.money(product.price1, symbol)
         val fittedPrice = elideToWidth(priceText, pricePaint, textWidth)
         val priceBaseline = cardTop + CARD_PRICE_BASELINE
         canvas.drawText(fittedPrice, textLeft, priceBaseline, pricePaint)
