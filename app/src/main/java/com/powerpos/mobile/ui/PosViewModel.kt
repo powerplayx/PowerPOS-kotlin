@@ -14,6 +14,8 @@ import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Category
 import com.powerpos.mobile.domain.DayStats
+import com.powerpos.mobile.domain.FolderImportReport
+import com.powerpos.mobile.domain.FolderImportScan
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.OptionDraft
 import com.powerpos.mobile.domain.OptionRules
@@ -573,6 +575,59 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 val moved = withContext(Dispatchers.IO) { repo.deleteCategory(shop.id, id) }
                 refreshData()
                 onResult(Result.success(moved))
+            } catch (exception: Exception) {
+                onResult(Result.failure(exception))
+            }
+        }
+    }
+
+    fun scanFolderTree(treeUri: Uri, onResult: (Result<FolderImportScan>) -> Unit) {
+        val user = _state.value.user
+        if (user == null || !user.canManage) {
+            onResult(Result.failure(IllegalArgumentException("Only an Administrator or Manager can import products.")))
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val scan = withContext(Dispatchers.IO) { repo.scanFolderTree(treeUri) }
+                onResult(Result.success(scan))
+            } catch (exception: Exception) {
+                onResult(Result.failure(exception))
+            }
+        }
+    }
+
+    fun importFolder(
+        scan: FolderImportScan,
+        selectedFolders: Set<String>,
+        categoryMappings: Map<String, Long?>,
+        updateStock: Boolean,
+        onResult: (Result<FolderImportReport>) -> Unit,
+    ) {
+        val user = _state.value.user
+        if (user == null || !user.canManage) {
+            onResult(Result.failure(IllegalArgumentException("Only an Administrator or Manager can import products.")))
+            return
+        }
+        val shop = _state.value.shop
+        if (shop == null) {
+            onResult(Result.failure(IllegalStateException("The shop was not found.")))
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    repo.importFolder(
+                        shopId = shop.id,
+                        scan = scan,
+                        selectedFolders = selectedFolders,
+                        categoryMappings = categoryMappings,
+                        updateStock = updateStock,
+                        userId = user.id,
+                    )
+                }
+                refreshData()
+                onResult(Result.success(report))
             } catch (exception: Exception) {
                 onResult(Result.failure(exception))
             }

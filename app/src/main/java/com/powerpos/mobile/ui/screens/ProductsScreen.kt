@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
@@ -55,12 +58,14 @@ import com.powerpos.mobile.ui.components.SectionHeader
 import com.powerpos.mobile.ui.components.stockColors
 import com.powerpos.mobile.ui.theme.BrandSoft
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var editorOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Product?>(null) }
     var showCategories by remember { mutableStateOf(false) }
+    var showImport by remember { mutableStateOf(false) }
     val currency = state.shop?.currencySymbol ?: "฿"
     val filtered = state.products.filter {
         query.isBlank() || it.description.contains(query.trim(), ignoreCase = true) ||
@@ -81,12 +86,22 @@ fun ProductsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                 subtitle = "${state.products.size} products · $addOnCount active add-ons",
             )
             if (canManage) {
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    OutlinedButton(
+                        onClick = { showImport = true },
+                        shape = RoundedCornerShape(13.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Import folder")
+                    }
                     OutlinedButton(
                         onClick = { showCategories = true },
                         shape = RoundedCornerShape(13.dp),
@@ -96,7 +111,6 @@ fun ProductsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                         Spacer(Modifier.width(5.dp))
                         Text("Categories")
                     }
-                    Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = {
                             editing = null
@@ -190,6 +204,9 @@ fun ProductsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
     }
     if (showCategories && canManage) {
         CategoryManagerDialog(state = state, viewModel = viewModel, onDismiss = { showCategories = false })
+    }
+    if (showImport && canManage) {
+        FolderImportDialog(state = state, viewModel = viewModel, onDismiss = { showImport = false })
     }
 }
 

@@ -4,11 +4,11 @@ A native Android, offline-first point-of-sale app rewritten in **Kotlin + Jetpac
 
 This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the Honor X7 test device; this app installs beside it as `com.powerpos.mobile.kotlin`.
 
-**Version:** 2.2.0 (versionCode 20200)<br>
-**APK:** [PowerPOS-kotlin-2.2.0-debug.apk](dist/PowerPOS-kotlin-2.2.0-debug.apk)<br>
-**SHA-256:** `A1934D51FC0ACC0C6EE5D35036735BDE444F915E1BC94BCF47302FB5F40C672A`
+**Version:** 2.3.0 (versionCode 20300)<br>
+**APK:** [PowerPOS-kotlin-2.3.0-debug.apk](dist/PowerPOS-kotlin-2.3.0-debug.apk)<br>
+**SHA-256:** `7BF561D035E0818C9C568BAF8F437D835614D7560A5E25A4F8A7C54A3B761437`
 
-**GitHub release:** [PowerPOS Kotlin 2.2.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.2.0)
+**GitHub release:** [PowerPOS Kotlin 2.3.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.3.0)
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
 
@@ -55,6 +55,7 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Sales** — today’s revenue, bill count and average bill, recent receipts with an **Add-ons** marker, receipt reopen, and CSV export.
 - **Reports** — today / last 7 days / this month; revenue, items, average bill, items with add-ons and add-on item revenue; takings breakdown; daily bars, payment mix, top products and low-stock list.
 - **Products and add-ons** — search, create and edit products, prices, stock, category, photo picker, and an add-on row editor with up to 20 options per product.
+- **Import from folder** — Administrators and Managers choose a folder with Android’s folder picker. Each immediate subfolder becomes or maps to a category, and its JPGs are parsed from `barcode_description_qty_[unit_]price1_price2_price3.jpg`. A missing barcode gets a stable `CNN-AUTO-…` barcode, and extra underscores before the three prices are repaired into the unit, matching PowerPOS-online. Review per-folder counts and filename issues, choose destination categories, optionally update stock for existing products, then see a created / updated / issue report. Photos are copied into app-private storage; root-level images and folders without JPGs are ignored.
 - **Categories** — add, rename, recolour or delete. Deleting a category moves its products to Uncategorised; it does not delete products or sales history.
 - **Pending bills** — inspect the note, item lines and selected add-ons; resume or delete a held bill.
 - **GitHub auto-update** — checks the latest published GitHub Release at launch (this can be switched off under Shop settings → UPDATES) and on demand with **Check now**. It shows the newer version and release notes, downloads the release APK over HTTPS with progress, validates that it belongs to this app and has a newer versionCode, then opens Android’s package installer. Android requires the user to confirm the update and allow “Install unknown apps” for PowerPOS; updates are not silent.
@@ -63,10 +64,10 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 
 ## GitHub releases and in-app updates
 
-The updater reads `https://api.github.com/repos/powerplayx/PowerPOS-kotlin/releases/latest` and compares the release tag (for example `v2.2.0`) with the installed `versionName` numerically. A release must satisfy these conditions to be offered and installed:
+The updater reads `https://api.github.com/repos/powerplayx/PowerPOS-kotlin/releases/latest` and compares the release tag (for example `v2.3.0`) with the installed `versionName` numerically. A release must satisfy these conditions to be offered and installed:
 
 1. It is the latest published, non-draft, non-prerelease GitHub Release.
-2. Its tag is newer than the installed versionName, using numeric components (`v2.2.0` becomes `2.2.0`).
+2. Its tag is newer than the installed versionName, using numeric components (`v2.3.0` becomes `2.3.0`).
 3. Its assets include an APK, preferably named `PowerPOS-*.apk`.
 4. That APK has this app's package name (`com.powerpos.mobile.kotlin`) and a strictly higher versionCode than the installed build.
 5. Android accepts it as an in-place update: the signing certificate must match the installed app.
@@ -104,11 +105,13 @@ app/src/main/java/com/powerpos/mobile/
   PowerPosApp.kt                  Application, repository owner, last-crash file
   data/PosRepository.kt           SQLite schema v6, seed, auth, products, options,
                                   holds, resume, checkout, reports, CSV
+  data/FolderTreeReader.kt        Storage Access Framework folder-tree reader
   domain/
     Models.kt                     Product, ProductOption, OptionSnapshot, CartLine, ...
     Money.kt                      Rounding, formatting, order totals
     CartEngine.kt                 Combination keys, merging, option rules
     ImageParser.kt                PHP/Java-compatible photo filename parser
+    FolderImport.kt               Folder filename repair, scan, report models
     PromptPay.kt                  EMVCo PromptPay payload and CRC-16
     Receipt.kt                    Receipt paper choice and text formatter
     ReceiptHtml.kt                HTML5 receipt document and print CSS
@@ -117,18 +120,18 @@ app/src/main/java/com/powerpos/mobile/
   ui/components/                  Add-on sheet, cart, checkout, receipt dialog and
                                   HTML5 receipt printer, dialogs
   ui/screens/                     Login, Register, Pending, Products, ProductEditor,
-                                  CategoryManager, Sales, Reports, Settings
+                                  CategoryManager, FolderImport, Sales, Reports, Settings
   ui/theme/Theme.kt               Light/dark Material 3 theme and Sarabun typography
   update/UpdateManager.kt         GitHub release check, version compare, APK download/verification
   ui/components/UpdateDialog.kt   Update prompt, progress and installer handoff
 app/src/main/res/xml/update_paths.xml   FileProvider cache path for the update APK
-app/src/test/java/...             34 JUnit/Robolectric tests
+app/src/test/java/...             42 JUnit/Robolectric tests
 docs/ADDONS.md                    Add-on design notes
 docs/screenshots/                 Captured tablet screenshots
-dist/PowerPOS-kotlin-2.2.0-debug.apk
+dist/PowerPOS-kotlin-2.3.0-debug.apk
 ```
 
-The main source set is 31 Kotlin files (~9,700 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
+The main source set is 34 Kotlin files (~11,000 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
 
 ## Build
 
@@ -153,13 +156,15 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 
 Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tpro`), and the **Xiaomi Pad 5** (`mi5tablet`), as recorded in [AGENTS.md](AGENTS.md). The device passes recorded below cover all three designated devices.
 
-`testDebugUnitTest` runs 34 tests:
+`testDebugUnitTest` runs 42 tests:
 
 - `AddOnDomainTest` — option selection keys, deduplication, tier pricing, same/different combination merging, option editing and quantity merge, removed-option rejection, validation limits, tax/discount ordering.
+- `FolderImportTest` — PowerPOS-online-compatible filename parsing, stable auto barcodes, extra-underscore unit repair, invalid filenames, immediate-subfolder grouping and scan counts.
 - `UtilitiesTest` — money rounding/formatting, photo filename parser, PromptPay CRC/payload, roles.
 - `ReceiptFormatterTest` — add-on names/prices and totals in receipts, paper preference fallback.
 - `ReceiptHtmlTest` — HTML5 document structure, 80 mm/A4 classes, receipt and add-on data, escaping (including `<script>` and newlines), optional rows omitted.
 - `RepositoryIntegrationTest` — real SQLite via Robolectric: demo seed and login, add-on snapshots through hold/resume, deactivation of removed options, stale-option checkout rejection, live price refresh, stock aggregation, sale snapshots, receipts, reports, CSV, product/option CRUD and category reassignment.
+- `FolderImportRepositoryTest` — real SQLite and app-private photos via Robolectric: new and mapped categories, product creation, barcode/description matching, filename and image validation, update-stock on/off, stock movements, image replacement cleanup and negative-stock rules.
 - `UpdateManagerTest` — release version comparison, APK asset selection, release parsing, malformed/insecure payload rejection and download-size formatting.
 
 The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) from an installed 2.0.99 build: automatic discovery of the GitHub release, update dialog, HTTPS download, package/version verification, the Android “Install unknown apps” permission screen, return to the app, package-installer confirmation, and a successful in-place upgrade to 2.1.0 (versionCode 20100). The same Honor X7 pass covered its short landscape register, login, add-ons, cart, hold/resume, checkout, receipt, print preview, product editor, category manager, settings and drawer sign-out. No crashes were logged.
@@ -168,9 +173,11 @@ On 2027-01-01 the installed 2.1.0 build was exercised on all three designated de
 
 On 2027-01-01 the 2.2.0 build was installed in place on all three designated devices without clearing app data, and its HTML5 receipt printout was exercised on each. On the Honor X7, Xiaomi Pad 5 and Xiaomi Mi 10T Pro a saved sale receipt was opened and **Print / PDF** was selected; Android's print dialog showed the rendered HTML5 receipt for Xprinter 80mm / 80mm Roll at page 1 of 1. The jobs reached RawBT's Xprinter 80mm print service without RawBT connection errors, and on the Mi 10T Pro the print spooler reported the job completed with progress 1.0. No app crashes were logged. The pass printed the 80 mm roll layout; A4 uses the same HTML5 document with its A4 CSS and was covered by unit tests. One earlier Honor X7 attempt hit a transient 5-second RawBT socket timeout to the printer; the retry succeeded.
 
-The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocks ADB APK installs and shell input injection on this unit; the 2.2.0 update was installed the same way, with Play Protect's app scan. See [AGENTS.md](AGENTS.md) for the workaround.
+On 2027-01-01 the 2.3.0 build was installed in place on all three designated devices without clearing app data, and the folder-import flow was exercised on each. Each device selected `PowerPOS-import-test` from Downloads in Android’s folder picker; the scan showed 2 category folders, 4 JPGs and 3 ready (one auto barcode and one repaired filename), with a root-level JPG and an empty folder ignored. Importing created 3 products and 2 new categories, reported 1 issue for `broken.jpg`, and the new Import Test Drinks and Import Test Snacks categories with their Iced Tea, Auto Tea and Mango products appeared in the catalogue. The three test products and two test categories were then removed through the app, returning the demo catalogue to 27 products. No app crashes were logged.
 
-The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0 and then to 2.2.0 on 2027-01-01.
+The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocks ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. See [AGENTS.md](AGENTS.md) for the workaround.
+
+The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, then 2.2.0 and 2.3.0 on 2027-01-01.
 
 ## Data
 
@@ -185,7 +192,6 @@ The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in
 This is a functional core rewrite with a complete add-on path, not a line-for-line port of every auxiliary screen in the Java app. Deliberately not included yet:
 
 - camera barcode scanning — the register supports typing a barcode and searching the catalogue;
-- bulk JPG/folder import with filename-based product creation;
 - the MariaDB/PostgreSQL **Upgrade** sync, `settings.sync`, server photo upload and store ZIP export;
 - the order-removal log, separate-order mode, pre-bill printing and customer email;
 - silent unattended updates — the app downloads and verifies the APK, but Android requires the user to confirm installation (and may show a Play Protect prompt);

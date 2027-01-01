@@ -5,11 +5,19 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Base64
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Category
 import com.powerpos.mobile.domain.DayStats
+import com.powerpos.mobile.domain.FolderImportFile
+import com.powerpos.mobile.domain.FolderImportFolderReport
+import com.powerpos.mobile.domain.FolderImportParsed
+import com.powerpos.mobile.domain.FolderImportReport
+import com.powerpos.mobile.domain.FolderImportScan
 import com.powerpos.mobile.domain.ImageParser
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.OptionDraft
@@ -34,6 +42,7 @@ import com.powerpos.mobile.domain.Totals
 import com.powerpos.mobile.domain.User
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -43,6 +52,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipInputStream
+
+private const val MAX_FOLDER_IMPORT_BYTES = 12 * 1024 * 1024
 
 /**
  * Offline SQLite store for PowerPOS. Schema version 6 adds product add-ons and
@@ -438,6 +449,291 @@ class PosRepository(context: Context) {
         val target = File(dir, safeName)
         target.outputStream().use { it.write(bytes) }
         return target
+    }
+
+    // ----------------------------------------------------------- folder import ---
+
+    fun scanFolderTree(treeUri: Uri): FolderImportScan = FolderTreeReader(appContext).scan(treeUri)
+
+    /**
+     * Imports JPGs from the selected immediate subfolders of a SAF tree. Each
+     * folder maps to either an existing category id or null ("create or use the
+     * folder's name"), matching PowerPOS-online's Import from Folder workflow.
+     */
+    fun importFolder(
+        shopId: Long,
+        scan: FolderImportScan,
+        selectedFolders: Set<String>,
+        categoryMappings: Map<String, Long?>,
+        updateStock: Boolean,
+        userId: Long,
+        readFile: (FolderImportFile) -> ByteArray? = { file ->
+            readTreeDocumentBytes(scan.treeUri, file.documentId)
+        },
+    ): FolderImportReport {
+        val shop = getShop()?.takeIf { it.id == shopId }
+            ?: throw IllegalArgumentException("The shop was not found.")
+        val byName = scan.folders.associateBy { it.name }
+        val globalErrors = mutableListOf<String>()
+        val reports = mutableListOf<FolderImportFolderReport>()
+        var importedTotal = 0
+        var updatedTotal = 0
+        var errorsTotal = 0
+        var categoriesCreated = 0
+        var autoBarcodes = 0
+
+        for (unknown in selectedFolders.filter { it !in byName }) {
+            globalErrors += "One selected folder is not part of the scanned source: $unknown."
+        }
+        for (folder in scan.folders.filter { it.name in selectedFolders }) {
+            val resolved = try {
+                resolveImportCategory(shopId, folder.name, categoryMappings[folder.name])
+            } catch (exception: Exception) {
+                globalErrors += "The category mapping for \"${folder.name}\" was not valid: ${exception.message ?: "unknown error"}"
+                null
+            } ?: continue
+            val category = resolved.first
+            val categoryCreated = resolved.second
+            if (categoryCreated) categoriesCreated++
+
+            var imported = 0
+            var updated = 0
+            var errors = 0
+            var auto = 0
+            val errorDetails = mutableListOf<String>()
+            for (file in folder.files) {
+                val parsed = file.parsed
+                if (!parsed.ok) {
+                    errors++
+                    if (errorDetails.size < 20) errorDetails += "${file.name}: ${parsed.error ?: "Invalid filename."}"
+                    continue
+                }
+                val outcome = try {
+                    val bytes = readFile(file) ?: throw IllegalArgumentException("The image could not be opened.")
+                    validateImportedJpeg(bytes)
+                    val image = saveProductImage(bytes, parsed.description, parsed.barcode)
+                    try {
+                        importOneProduct(
+                            shop = shop,
+                            userId = userId,
+                            categoryId = category.id,
+                            parsed = parsed,
+                            updateStock = updateStock,
+                            image = image,
+                        )
+                    } catch (exception: Exception) {
+                        deleteUnreferencedProductImage(image.absolutePath)
+                        throw exception
+                    }
+                } catch (exception: Exception) {
+                    errors++
+                    if (errorDetails.size < 20) {
+                        errorDetails += "${file.name}: ${exception.message ?: "The image could not be imported."}"
+                    }
+                    null
+                }
+                when (outcome) {
+                    "imported" -> {
+                        imported++
+                        if (parsed.autoBarcode) auto++
+                    }
+                    "updated" -> {
+                        updated++
+                        if (parsed.autoBarcode) auto++
+                    }
+                }
+            }
+            reports += FolderImportFolderReport(
+                folder = folder.name,
+                categoryId = category.id,
+                categoryName = category.name,
+                categoryCreated = categoryCreated,
+                total = folder.files.size,
+                imported = imported,
+                updated = updated,
+                errors = errors,
+                autoBarcodes = auto,
+                errorDetails = errorDetails,
+            )
+            importedTotal += imported
+            updatedTotal += updated
+            errorsTotal += errors
+            autoBarcodes += auto
+        }
+
+        return FolderImportReport(
+            folders = reports,
+            imported = importedTotal,
+            updated = updatedTotal,
+            errors = errorsTotal,
+            categoriesCreated = categoriesCreated,
+            autoBarcodes = autoBarcodes,
+            globalErrors = globalErrors,
+        )
+    }
+
+    private fun resolveImportCategory(shopId: Long, folderName: String, mapping: Long?): Pair<Category, Boolean> {
+        if (mapping != null) {
+            val valid = db.rawQuery(
+                "SELECT COUNT(*) FROM categories WHERE id = ? AND shop_id = ? AND active = 1",
+                arrayOf(mapping.toString(), shopId.toString()),
+            ).use { cursor -> cursor.moveToFirst() && cursor.getInt(0) > 0 }
+            if (!valid) throw IllegalArgumentException("Category not found in this shop.")
+            val category = getCategory(mapping) ?: throw IllegalArgumentException("Category not found in this shop.")
+            return category to false
+        }
+        val slug = ImageParser.slugify(folderName)
+        val categories = getCategories(shopId)
+        val existing = categories.firstOrNull {
+            it.slug == slug || it.name.equals(folderName.trim(), ignoreCase = true)
+        }
+        if (existing != null) return existing to false
+        val name = folderName.trim().take(60)
+        require(name.isNotEmpty()) { "The category folder name is empty." }
+        val palette = listOf("#0F766E", "#2563EB", "#7C3AED", "#DB2777", "#EA580C", "#0891B2", "#65A30D", "#CA8A04")
+        val created = saveCategory(shopId, 0, name, palette[categories.size % palette.size])
+        return created to true
+    }
+
+    private fun importOneProduct(
+        shop: Shop,
+        userId: Long,
+        categoryId: Long,
+        parsed: FolderImportParsed,
+        updateStock: Boolean,
+        image: File,
+    ): String {
+        var existingId = db.rawQuery(
+            "SELECT id FROM products WHERE shop_id = ? AND barcode = ? AND description = ? ORDER BY active DESC, id LIMIT 1",
+            arrayOf(shop.id.toString(), parsed.barcode, parsed.description),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L }
+        if (existingId == 0L) {
+            existingId = db.rawQuery(
+                "SELECT id FROM products WHERE shop_id = ? AND barcode = ? ORDER BY active DESC, id LIMIT 1",
+                arrayOf(shop.id.toString(), parsed.barcode),
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L }
+        }
+        val existing = if (existingId == 0L) null else getProduct(existingId)
+            ?: throw IllegalArgumentException("Product not found.")
+        val now = now()
+        if (existing != null) {
+            val newQty = if (updateStock) parsed.qty else existing.qty
+            if (updateStock && parsed.qty < 0.0 && !shop.allowNegativeStock) {
+                throw IllegalArgumentException("Stock cannot be negative for this shop.")
+            }
+            db.beginTransaction()
+            try {
+                val values = ContentValues().apply {
+                    put("category_id", categoryId)
+                    put("description", parsed.description)
+                    put("qty", Money.round3(newQty))
+                    put("unit", parsed.unit)
+                    put("price1", parsed.price1)
+                    put("price2", parsed.price2)
+                    put("price3", parsed.price3)
+                    put("image_path", image.absolutePath)
+                    put("image_filename", image.name)
+                    put("active", 1)
+                    put("updated_at", now)
+                }
+                val changed = db.update(
+                    "products", values, "id = ? AND shop_id = ?",
+                    arrayOf(existing.id.toString(), shop.id.toString()),
+                )
+                if (changed < 1) throw IllegalArgumentException("Product not found.")
+                if (updateStock && kotlin.math.abs(newQty - existing.qty) > 0.0005) {
+                    addMovement(
+                        shop.id, existing.id, userId, "import", newQty - existing.qty, newQty,
+                        parsed.barcode, "Stock set from folder import", now,
+                    )
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            if (existing.imagePath.isNotBlank() && existing.imagePath != image.absolutePath) {
+                deleteUnreferencedProductImage(existing.imagePath)
+            }
+            return "updated"
+        }
+
+        if (parsed.qty < 0.0 && !shop.allowNegativeStock) {
+            throw IllegalArgumentException("Stock cannot be negative for this shop.")
+        }
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("shop_id", shop.id)
+                put("category_id", categoryId)
+                put("barcode", parsed.barcode)
+                put("description", parsed.description)
+                put("qty", parsed.qty)
+                put("unit", parsed.unit)
+                put("low_stock_level", 5.0)
+                put("price1", parsed.price1)
+                put("price2", parsed.price2)
+                put("price3", parsed.price3)
+                put("cost", 0.0)
+                put("image_path", image.absolutePath)
+                put("image_filename", image.name)
+                put("active", 1)
+                put("created_at", now)
+                put("updated_at", now)
+            }
+            val id = db.insertOrThrow("products", null, values)
+            addMovement(
+                shop.id, id, userId, "import", parsed.qty, parsed.qty,
+                parsed.barcode, "Initial stock from folder import", now,
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return "imported"
+    }
+
+    private fun readTreeDocumentBytes(treeUri: String, documentId: String): ByteArray {
+        val tree = Uri.parse(treeUri)
+        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+        appContext.contentResolver.openInputStream(uri)?.use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_FOLDER_IMPORT_BYTES) throw IllegalArgumentException("The image is larger than 12 MB.")
+                output.write(buffer, 0, read)
+            }
+            return output.toByteArray()
+        }
+        throw IllegalArgumentException("The image could not be opened.")
+    }
+
+    private fun validateImportedJpeg(bytes: ByteArray) {
+        require(bytes.isNotEmpty()) { "The selected image is empty." }
+        require(bytes.size <= MAX_FOLDER_IMPORT_BYTES) { "The image is larger than 12 MB." }
+        require(
+            bytes.size >= 4 &&
+                bytes[0] == 0xFF.toByte() &&
+                bytes[1] == 0xD8.toByte() &&
+                bytes[2] == 0xFF.toByte(),
+        ) { "That file is not a readable JPG image." }
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        require(options.outWidth > 0 && options.outHeight > 0) { "That file is not a readable JPG image." }
+    }
+
+    private fun deleteUnreferencedProductImage(path: String) {
+        if (path.isBlank()) return
+        val file = File(path)
+        val root = File(appContext.filesDir, "products").absolutePath + File.separator
+        if (!file.absolutePath.startsWith(root)) return
+        val references = scalarLong(
+            "SELECT COUNT(*) FROM products WHERE image_path = '${path.replace("'", "''")}' AND active = 1",
+        )
+        if (references == 0L) file.delete()
     }
 
     // ---------------------------------------------------------------- add-ons ---
