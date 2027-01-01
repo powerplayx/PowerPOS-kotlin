@@ -4,11 +4,11 @@ A native Android, offline-first point-of-sale app rewritten in **Kotlin + Jetpac
 
 This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the Honor X7 test device; this app installs beside it as `com.powerpos.mobile.kotlin`.
 
-**Version:** 2.1.0 (versionCode 20100)<br>
-**APK:** [PowerPOS-kotlin-2.1.0-debug.apk](dist/PowerPOS-kotlin-2.1.0-debug.apk)<br>
-**SHA-256:** `1636898514EA4CCD3C38B001E4C39CE5A65126F7F56FCC9FC29309DA20BD61A6`
+**Version:** 2.2.0 (versionCode 20200)<br>
+**APK:** [PowerPOS-kotlin-2.2.0-debug.apk](dist/PowerPOS-kotlin-2.2.0-debug.apk)<br>
+**SHA-256:** `A1934D51FC0ACC0C6EE5D35036735BDE444F915E1BC94BCF47302FB5F40C672A`
 
-**GitHub release:** [PowerPOS Kotlin 2.1.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.1.0)
+**GitHub release:** [PowerPOS Kotlin 2.2.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.2.0)
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
 
@@ -51,7 +51,7 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Hold and resume** — hold a bill with a short note. Add-on snapshots are stored in the held bill. Resuming validates every product and selected add-on and restores the live add-on price.
 - **Checkout** — cash, card, QR / PromptPay, bank transfer and other. PromptPay QR payloads are generated locally (EMVCo TLV + CRC-16) with ZXing; no Play Services or network is used. The repository validates products, option ids, stock and prices again before writing the sale.
 - **Stock** — checkout decrements stock, records a stock movement and keeps stock aggregation correct when the same product appears on several add-on variants in one sale.
-- **Receipts** — 80 mm thermal and A4 paper choices, preview, copy, share, and Android print / PDF. Receipts include the selected add-on names and prices. The paper choice is remembered.
+- **Receipts** — 80 mm thermal and A4 paper choices, preview, copy, share, and Android print / PDF. The printed receipt is a self-contained HTML5 document (structured HTML and print CSS rendered off-screen by a WebView into Android's print framework); preview, copy and share stay plain text. Receipts include the selected add-on names and prices. The paper choice is remembered.
 - **Sales** — today’s revenue, bill count and average bill, recent receipts with an **Add-ons** marker, receipt reopen, and CSV export.
 - **Reports** — today / last 7 days / this month; revenue, items, average bill, items with add-ons and add-on item revenue; takings breakdown; daily bars, payment mix, top products and low-stock list.
 - **Products and add-ons** — search, create and edit products, prices, stock, category, photo picker, and an add-on row editor with up to 20 options per product.
@@ -63,10 +63,10 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 
 ## GitHub releases and in-app updates
 
-The updater reads `https://api.github.com/repos/powerplayx/PowerPOS-kotlin/releases/latest` and compares the release tag (for example `v2.1.0`) with the installed `versionName` numerically. A release must satisfy these conditions to be offered and installed:
+The updater reads `https://api.github.com/repos/powerplayx/PowerPOS-kotlin/releases/latest` and compares the release tag (for example `v2.2.0`) with the installed `versionName` numerically. A release must satisfy these conditions to be offered and installed:
 
 1. It is the latest published, non-draft, non-prerelease GitHub Release.
-2. Its tag is newer than the installed versionName, using numeric components (`v2.1.0` becomes `2.1.0`).
+2. Its tag is newer than the installed versionName, using numeric components (`v2.2.0` becomes `2.2.0`).
 3. Its assets include an APK, preferably named `PowerPOS-*.apk`.
 4. That APK has this app's package name (`com.powerpos.mobile.kotlin`) and a strictly higher versionCode than the installed build.
 5. Android accepts it as an in-place update: the signing certificate must match the installed app.
@@ -111,22 +111,24 @@ app/src/main/java/com/powerpos/mobile/
     ImageParser.kt                PHP/Java-compatible photo filename parser
     PromptPay.kt                  EMVCo PromptPay payload and CRC-16
     Receipt.kt                    Receipt paper choice and text formatter
+    ReceiptHtml.kt                HTML5 receipt document and print CSS
   ui/PosViewModel.kt              StateFlow app state, coroutine repository calls
   ui/AppRoot.kt                   Navigation drawer, top bar, snackbars, crash notice
-  ui/components/                  Add-on sheet, cart, checkout, receipt/PDF, dialogs
+  ui/components/                  Add-on sheet, cart, checkout, receipt dialog and
+                                  HTML5 receipt printer, dialogs
   ui/screens/                     Login, Register, Pending, Products, ProductEditor,
                                   CategoryManager, Sales, Reports, Settings
   ui/theme/Theme.kt               Light/dark Material 3 theme and Sarabun typography
   update/UpdateManager.kt         GitHub release check, version compare, APK download/verification
   ui/components/UpdateDialog.kt   Update prompt, progress and installer handoff
 app/src/main/res/xml/update_paths.xml   FileProvider cache path for the update APK
-app/src/test/java/...             30 JUnit/Robolectric tests
+app/src/test/java/...             34 JUnit/Robolectric tests
 docs/ADDONS.md                    Add-on design notes
 docs/screenshots/                 Captured tablet screenshots
-dist/PowerPOS-kotlin-2.1.0-debug.apk
+dist/PowerPOS-kotlin-2.2.0-debug.apk
 ```
 
-The main source set is 30 Kotlin files (~9,600 lines); there are no Java source files and no WebView.
+The main source set is 31 Kotlin files (~9,700 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
 
 ## Build
 
@@ -151,11 +153,12 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 
 Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tpro`), and the **Xiaomi Pad 5** (`mi5tablet`), as recorded in [AGENTS.md](AGENTS.md). The device passes recorded below cover all three designated devices.
 
-`testDebugUnitTest` runs 30 tests:
+`testDebugUnitTest` runs 34 tests:
 
 - `AddOnDomainTest` — option selection keys, deduplication, tier pricing, same/different combination merging, option editing and quantity merge, removed-option rejection, validation limits, tax/discount ordering.
 - `UtilitiesTest` — money rounding/formatting, photo filename parser, PromptPay CRC/payload, roles.
 - `ReceiptFormatterTest` — add-on names/prices and totals in receipts, paper preference fallback.
+- `ReceiptHtmlTest` — HTML5 document structure, 80 mm/A4 classes, receipt and add-on data, escaping (including `<script>` and newlines), optional rows omitted.
 - `RepositoryIntegrationTest` — real SQLite via Robolectric: demo seed and login, add-on snapshots through hold/resume, deactivation of removed options, stale-option checkout rejection, live price refresh, stock aggregation, sale snapshots, receipts, reports, CSV, product/option CRUD and category reassignment.
 - `UpdateManagerTest` — release version comparison, APK asset selection, release parsing, malformed/insecure payload rejection and download-size formatting.
 
@@ -163,9 +166,11 @@ The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `J
 
 On 2027-01-01 the installed 2.1.0 build was exercised on all three designated devices. Each pass covered launch/login, product search, Pad Thai add-ons, cart/VAT, cash checkout, receipt, Android printing through RawBT to the Xprinter 80 mm printer, and the manual GitHub update check ("You're on the latest version (2.1.0)"). No app crashes were logged. The Honor X7 pass also re-checked hold/resume; hold/resume, the product editor and the category manager were not re-run on the other two devices in this pass.
 
-The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocks ADB APK installs and shell input injection on this unit; see [AGENTS.md](AGENTS.md) for the workaround.
+On 2027-01-01 the 2.2.0 build was installed in place on all three designated devices without clearing app data, and its HTML5 receipt printout was exercised on each. On the Honor X7, Xiaomi Pad 5 and Xiaomi Mi 10T Pro a saved sale receipt was opened and **Print / PDF** was selected; Android's print dialog showed the rendered HTML5 receipt for Xprinter 80mm / 80mm Roll at page 1 of 1. The jobs reached RawBT's Xprinter 80mm print service without RawBT connection errors, and on the Mi 10T Pro the print spooler reported the job completed with progress 1.0. No app crashes were logged. The pass printed the 80 mm roll layout; A4 uses the same HTML5 document with its A4 CSS and was covered by unit tests. One earlier Honor X7 attempt hit a transient 5-second RawBT socket timeout to the printer; the retry succeeded.
 
-The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0 on 2027-01-01.
+The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocks ADB APK installs and shell input injection on this unit; the 2.2.0 update was installed the same way, with Play Protect's app scan. See [AGENTS.md](AGENTS.md) for the workaround.
+
+The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0 and then to 2.2.0 on 2027-01-01.
 
 ## Data
 

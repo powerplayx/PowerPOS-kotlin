@@ -9,7 +9,7 @@ enum class ReceiptPaper(val key: String, val label: String) {
     }
 }
 
-/** Plain-text receipt used for sharing, preview and PDF printing. */
+/** Plain-text receipt used for preview, sharing and copying; the printout is [ReceiptHtml]. */
 object ReceiptFormatter {
     fun text(record: SaleRecord): String {
         val shop = record.shop ?: Shop()

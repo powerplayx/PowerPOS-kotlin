@@ -1,0 +1,113 @@
+package com.powerpos.mobile.domain
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReceiptHtmlTest {
+    private val shop = Shop(
+        name = "PowerPOS Demo Shop",
+        address = "128 Sukhumvit Road",
+        phone = "020000000",
+        receiptHeader = "PowerPOS Demo Shop",
+        receiptFooter = "Thank you",
+        currencySymbol = "฿",
+        vatPercent = 7.0,
+    )
+
+    private val sale = SaleRecord(
+        receiptNo = "POWERPOS-270101-0001",
+        subtotal = 287.0,
+        discount = 7.0,
+        vatAmount = 19.6,
+        total = 299.6,
+        paid = 300.0,
+        change = 0.4,
+        paymentMethod = "cash",
+        priceTier = 1,
+        note = "Table 4",
+        createdAt = "2027-01-01 10:00:00",
+        cashierName = "Alex Morgan",
+        lines = listOf(
+            SaleLine(
+                description = "Pad Thai",
+                qty = 2.0,
+                unitPrice = 99.0,
+                lineTotal = 198.0,
+                options = listOf(OptionSnapshot(1, "Extra peanuts", 10.0), OptionSnapshot(3, "No egg", 0.0)),
+            ),
+            SaleLine(description = "Thai Iced Tea", qty = 1.0, unitPrice = 89.0, lineTotal = 89.0),
+        ),
+        shop = shop,
+    )
+
+    @Test fun documentIsHtml5WithReceiptDataAnd80mmLayout() {
+        val html = ReceiptHtml.document(sale, ReceiptPaper.EIGHTY_MM)
+        assertTrue(html.startsWith("<!DOCTYPE html>"))
+        assertTrue(html.contains("<meta charset=\"utf-8\">"))
+        assertTrue(html.contains("class=\"receipt receipt-80mm\""))
+        assertTrue(html.contains("POWERPOS-270101-0001"))
+        assertTrue(html.contains("Pad Thai"))
+        assertTrue(html.contains("+ Extra peanuts +฿10.00"))
+        assertTrue(html.contains("+ No egg"))
+        assertTrue(html.contains("2 x ฿99.00"))
+        assertTrue(html.contains("Discount"))
+        assertTrue(html.contains("VAT"))
+        assertTrue(html.contains("299.60"))
+        assertTrue(html.contains("Change"))
+        assertTrue(html.contains("Table 4"))
+        assertTrue(html.contains("Thank you"))
+        assertFalse(html.contains("null"))
+    }
+
+    @Test fun a4LayoutUsesA4Class() {
+        val html = ReceiptHtml.document(sale, ReceiptPaper.A4)
+        assertTrue(html.contains("class=\"receipt receipt-a4\""))
+    }
+
+    @Test fun userSuppliedTextIsEscapedAndLineBreaksArePreserved() {
+        val unsafeShop = Shop(
+            name = "Shop & <b>Co</b>",
+            address = "<script>alert('x')</script>",
+            receiptFooter = "Line 1\nLine 2 & bye",
+            currencySymbol = "฿",
+        )
+        val record = SaleRecord(
+            receiptNo = "R-1",
+            total = 10.0,
+            paid = 10.0,
+            note = "No <onion> & \"extra\"",
+            createdAt = "2027-01-01",
+            cashierName = "A & B",
+            lines = listOf(SaleLine(description = "Tea <large> & \"sweet\"", qty = 1.0, unitPrice = 10.0, lineTotal = 10.0)),
+            shop = unsafeShop,
+        )
+        val html = ReceiptHtml.document(record, ReceiptPaper.EIGHTY_MM)
+        assertTrue(html.contains("Shop &amp; &lt;b&gt;Co&lt;/b&gt;"))
+        assertTrue(html.contains("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;"))
+        assertTrue(html.contains("No &lt;onion&gt; &amp; &quot;extra&quot;"))
+        assertTrue(html.contains("Tea &lt;large&gt; &amp; &quot;sweet&quot;"))
+        assertTrue(html.contains("A &amp; B"))
+        assertTrue(html.contains("Line 1<br>Line 2 &amp; bye"))
+        assertFalse(html.contains("<script>"))
+    }
+
+    @Test fun optionalRowsFollowTheSaleTotals() {
+        val minimal = SaleRecord(
+            receiptNo = "R-2",
+            subtotal = 10.0,
+            total = 10.0,
+            paid = 10.0,
+            lines = listOf(SaleLine(description = "Water", qty = 1.0, unitPrice = 10.0, lineTotal = 10.0)),
+            shop = Shop(name = "Corner Cafe"),
+        )
+        val html = ReceiptHtml.document(minimal, ReceiptPaper.EIGHTY_MM)
+        assertTrue(html.contains("Corner Cafe"))
+        assertTrue(html.contains("฿10.00"))
+        assertFalse(html.contains("Discount"))
+        assertFalse(html.contains("Service charge"))
+        assertFalse(html.contains("VAT"))
+        assertFalse(html.contains(">Change<"))
+        assertFalse(html.contains("Note:"))
+    }
+}

@@ -4,8 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.print.PrintAttributes
-import android.print.PrintManager
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +58,7 @@ import com.powerpos.mobile.domain.SaleRecord
 import com.powerpos.mobile.ui.theme.Green
 import com.powerpos.mobile.ui.theme.GreenSoft
 
-/** Sale-complete receipt with paper choice, text copy, share and Android print/PDF. */
+/** Sale-complete receipt with paper choice, text copy, share and HTML5 printout via Android print/PDF. */
 @Composable
 fun ReceiptDialog(
     record: SaleRecord,
@@ -73,6 +71,10 @@ fun ReceiptDialog(
     val text = remember(record, paper) { ReceiptFormatter.text(record) }
 
     fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+
+    val printer = remember(context) {
+        ReceiptHtmlPrinter(context) { message -> toast(message) }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -214,16 +216,7 @@ fun ReceiptDialog(
                     }
                     Button(
                         onClick = {
-                            try {
-                                val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
-                                printManager.print(
-                                    "PowerPOS receipt ${record.receiptNo}",
-                                    ReceiptPrintAdapter(context, record, paper),
-                                    PrintAttributes.Builder().build(),
-                                )
-                            } catch (exception: Exception) {
-                                toast(exception.message ?: "Printing is not available.")
-                            }
+                            printer.print(record, paper)
                         },
                         modifier = Modifier
                             .weight(1.4f)
