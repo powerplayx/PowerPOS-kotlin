@@ -21,6 +21,12 @@ Do not substitute an emulator or any other device.
 - RawBT printer settings are device-local. For any pass that includes receipt printing, check the auto-cut profile on each designated device and print a receipt from PowerPOS on each.
 - For a build that changes shop identity, logo handling or receipts, verify the demo logo, logo upload/remove and the receipt preview on each designated device.
 
+## Retained simulated sales data (2027-01-01)
+
+- All three designated devices intentionally retain simulated 2026 sales history for report and UI testing. Do not delete it during routine test cleanup and do not treat the earlier 3/2/1 sales totals as the current baseline. See the 2027-01-01 simulated-history paragraph in README for exact counts and revenue.
+- The fixtures cover 2026-01-01 through 2026-12-31 on each device (2,951 Honor / 2,895 Pad / 2,961 Mi simulated bills). The original 2027-01-01 bills were preserved in content and now follow the simulated rows by ID, so `Recent receipts` remains chronological. Use the receipt number/timestamp to identify 2026 fixtures; do not reset or renumber them without the user's approval.
+- These are sales-only fixtures: each simulated bill has valid `sale_items`, VAT/discount/total/payment fields and per-day `sale_counters`, but the seeded history deliberately did not change `products.qty` or add `stock_movements`. Pending bills, catalogue, add-ons, settings, backup files and schema v7 remain unchanged.
+
 ## Wireless ADB pairing (Mi 10T Pro)
 
 - Wireless debugging pairing codes and ports are short-lived. Ask for a fresh IP:port and six-digit code whenever pairing is needed, and keep the device's "Pair device with pairing code" dialog open until pairing finishes.
