@@ -398,6 +398,7 @@ internal object ThaiTranslations {
         "Paper" to "กระดาษ",
         "80 mm thermal" to "ความร้อน 80 มม.",
         "A4 sheet" to "กระดาษ A4",
+        "HTML preview" to "ตัวอย่าง HTML",
         "Copy text" to "คัดลอกข้อความ",
         "Print / PDF" to "พิมพ์ / PDF",
         "Email PDF" to "อีเมล PDF",

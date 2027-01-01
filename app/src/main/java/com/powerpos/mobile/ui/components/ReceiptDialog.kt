@@ -11,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -55,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +81,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Sale-complete receipt with paper choice, text copy, share and HTML5 printout via Android print/PDF. */
+/** Sale-complete receipt with paper choice, HTML/text preview, copy, share, email PDF and Android print/PDF. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReceiptDialog(
     record: SaleRecord,
@@ -87,6 +91,7 @@ fun ReceiptDialog(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("powerpos", Context.MODE_PRIVATE) }
     var paper by remember { mutableStateOf(ReceiptPaper.fromKey(prefs.getString("receipt_paper", "80mm"))) }
+    var htmlPreview by remember { mutableStateOf(prefs.getBoolean("receipt_preview_html", true)) }
     val currency = record.shop?.currencySymbol ?: "฿"
     val text = remember(record, paper) { ReceiptFormatter.text(record) }
     val logoPath = record.shop?.imagePath.orEmpty()
@@ -230,13 +235,12 @@ fun ReceiptDialog(
                         Icon(Icons.Outlined.Close, contentDescription = "Close receipt")
                     }
                 }
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .horizontalScroll(rememberScrollState()),
+                        .padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text("Paper", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     ReceiptPaper.entries.forEach { option ->
@@ -249,66 +253,100 @@ fun ReceiptDialog(
                             label = { Text(option.label) },
                         )
                     }
+                    Spacer(Modifier.width(4.dp))
+                    FilterChip(
+                        selected = htmlPreview,
+                        onClick = {
+                            htmlPreview = !htmlPreview
+                            prefs.edit().putBoolean("receipt_preview_html", htmlPreview).apply()
+                        },
+                        label = { Text("HTML preview") },
+                    )
                 }
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
                         .padding(top = 8.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = androidx.compose.ui.graphics.Color.White,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            if (logoPath.isNotBlank()) {
-                                ShopLogoImage(
-                                    path = logoPath,
-                                    contentDescription = "Shop logo",
-                                    modifier = Modifier
-                                        .align(Alignment.CenterHorizontally)
-                                        .padding(top = 12.dp)
-                                        .widthIn(max = 240.dp)
-                                        .fillMaxWidth(0.7f)
-                                        .aspectRatio(10f / 3f),
-                                    cornerRadius = 12.dp,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                            }
-                            Text(
-                                text = text,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = if (paper == ReceiptPaper.A4) 11.sp else 10.2.sp,
-                                lineHeight = if (paper == ReceiptPaper.A4) 16.sp else 14.5.sp,
-                                color = androidx.compose.ui.graphics.Color(0xFF16202A),
+                    if (htmlPreview) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = androidx.compose.ui.graphics.Color.White,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        ) {
+                            ReceiptHtmlPreview(
+                                record = record,
+                                paper = paper,
                                 modifier = Modifier
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(14.dp),
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(16.dp)),
                             )
-                            if (promptPayPayload != null) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 16.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    QrCode(payload = promptPayPayload, modifier = Modifier.size(126.dp))
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        "PromptPay",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    val accountName = record.shop?.promptPayName.orEmpty()
-                                    if (accountName.isNotBlank()) {
-                                        Text(
-                                            accountName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = androidx.compose.ui.graphics.Color.White,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    if (logoPath.isNotBlank()) {
+                                        ShopLogoImage(
+                                            path = logoPath,
+                                            contentDescription = "Shop logo",
+                                            modifier = Modifier
+                                                .align(Alignment.CenterHorizontally)
+                                                .padding(top = 12.dp)
+                                                .widthIn(max = 240.dp)
+                                                .fillMaxWidth(0.7f)
+                                                .aspectRatio(10f / 3f),
+                                            cornerRadius = 12.dp,
                                         )
+                                        Spacer(Modifier.height(4.dp))
+                                    }
+                                    Text(
+                                        text = text,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = if (paper == ReceiptPaper.A4) 11.sp else 10.2.sp,
+                                        lineHeight = if (paper == ReceiptPaper.A4) 16.sp else 14.5.sp,
+                                        color = androidx.compose.ui.graphics.Color(0xFF16202A),
+                                        modifier = Modifier
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(14.dp),
+                                    )
+                                    if (promptPayPayload != null) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 16.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            QrCode(payload = promptPayPayload, modifier = Modifier.size(126.dp))
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                "PromptPay",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            val accountName = record.shop?.promptPayName.orEmpty()
+                                            if (accountName.isNotBlank()) {
+                                                Text(
+                                                    accountName,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

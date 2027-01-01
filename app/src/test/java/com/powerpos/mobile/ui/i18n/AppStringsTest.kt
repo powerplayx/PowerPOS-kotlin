@@ -174,6 +174,7 @@ class AppStringsTest {
     @Test
     fun thaiTranslatesEmailReceiptLabelsAndMessages() {
         assertEquals("อีเมล PDF", thai.t("Email PDF"))
+        assertEquals("ตัวอย่าง HTML", thai.t("HTML preview"))
         assertEquals("กำลังเตรียม…", thai.t("Preparing…"))
         assertEquals("ส่งใบเสร็จทางอีเมล", thai.t("Email receipt"))
         assertEquals(
