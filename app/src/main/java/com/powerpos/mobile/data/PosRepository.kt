@@ -46,7 +46,6 @@ import com.powerpos.mobile.domain.SaleRecord
 import com.powerpos.mobile.domain.SaleSummary
 import com.powerpos.mobile.domain.Shop
 import com.powerpos.mobile.domain.ShopReport
-import com.powerpos.mobile.domain.SelfOrderLink
 import com.powerpos.mobile.domain.Totals
 import com.powerpos.mobile.domain.User
 import org.json.JSONArray
@@ -64,9 +63,69 @@ import java.util.zip.ZipInputStream
 
 private const val MAX_FOLDER_IMPORT_BYTES = 12 * 1024 * 1024
 
+private const val SHOP_COLUMNS =
+    "id, code, name, address, phone, email, receipt_header, receipt_footer, currency_symbol, active, " +
+        "allow_negative_stock, separate_order, vat_percent, service_charge_percent, daily_bill_quota, " +
+        "promptpay_id, promptpay_name, image_path, kitchen_printer_enabled, kitchen_printer_hosts, " +
+        "kitchen_printer_port, kitchen_printer_label, kitchen_printer_code_page, created_at, updated_at"
+
+/** Current `shops` table definition; also used to rebuild legacy tables without self-order columns. */
+internal fun shopsTable(name: String): String =
+    "CREATE TABLE IF NOT EXISTS $name (" +
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, " +
+        "address TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', " +
+        "receipt_header TEXT NOT NULL DEFAULT '', receipt_footer TEXT NOT NULL DEFAULT '', " +
+        "currency_symbol TEXT NOT NULL DEFAULT '฿', active INTEGER NOT NULL DEFAULT 1, " +
+        "allow_negative_stock INTEGER NOT NULL DEFAULT 0, separate_order INTEGER NOT NULL DEFAULT 0, " +
+        "vat_percent REAL NOT NULL DEFAULT 0, service_charge_percent REAL NOT NULL DEFAULT 0, " +
+        "daily_bill_quota INTEGER NOT NULL DEFAULT 1000, promptpay_id TEXT NOT NULL DEFAULT '', " +
+        "promptpay_name TEXT NOT NULL DEFAULT '', image_path TEXT NOT NULL DEFAULT '', " +
+        "kitchen_printer_enabled INTEGER NOT NULL DEFAULT 0, kitchen_printer_hosts TEXT NOT NULL DEFAULT '', " +
+        "kitchen_printer_port INTEGER NOT NULL DEFAULT 9100, kitchen_printer_label TEXT NOT NULL DEFAULT 'Kitchen', " +
+        "kitchen_printer_code_page INTEGER NOT NULL DEFAULT 20, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+
 /**
- * Offline SQLite store for PowerPOS. Schema version 7 adds kitchen printer
- * settings; older databases are upgraded in place.
+ * Drops the retired self-order columns from a pre-v10 database. Older SQLite
+ * builds cannot DROP COLUMN, so the table is rebuilt inside a transaction with
+ * foreign keys temporarily disabled. Child tables keep their rows and their
+ * foreign keys still point at `shops`, and every row is checked before commit.
+ */
+internal fun removeSelfOrderColumns(db: SQLiteDatabase) {
+    val columns = mutableSetOf<String>()
+    db.rawQuery("PRAGMA table_info(shops)", null).use { cursor ->
+        val nameIndex = cursor.getColumnIndexOrThrow("name")
+        while (cursor.moveToNext()) columns += cursor.getString(nameIndex)
+    }
+    if ("self_order_url" !in columns && "self_order_enabled" !in columns) return
+    check(!db.inTransaction()) { "Self-order columns must be removed outside a transaction." }
+    db.setForeignKeyConstraintsEnabled(false)
+    try {
+        db.beginTransaction()
+        try {
+            db.execSQL("DROP TABLE IF EXISTS shops_v10")
+            db.execSQL(shopsTable("shops_v10"))
+            db.execSQL("INSERT INTO shops_v10 ($SHOP_COLUMNS) SELECT $SHOP_COLUMNS FROM shops")
+            db.execSQL("DROP TABLE shops")
+            db.execSQL("ALTER TABLE shops_v10 RENAME TO shops")
+            db.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    throw IllegalStateException(
+                        "Foreign key check failed after removing self-order settings.",
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    } finally {
+        db.setForeignKeyConstraintsEnabled(true)
+    }
+}
+
+/**
+ * Offline SQLite store for PowerPOS. Schema version 10 removes the retired
+ * self-order settings; older databases are upgraded in place.
  */
 class PosRepository(
     context: Context,
@@ -160,10 +219,6 @@ class PosRepository(
         require(kitchenLabel.length <= KitchenPrinter.MAX_LABEL_LENGTH) {
             "Printer label must be 32 characters or fewer."
         }
-        val selfOrderUrl = SelfOrderLink.normalize(shop.selfOrderUrl)
-        if (shop.selfOrderEnabled && selfOrderUrl.isEmpty()) {
-            throw IllegalArgumentException("Enter the self-order URL before enabling self order.")
-        }
         val existing = getShop()?.takeIf { it.id == shop.id }
             ?: throw IllegalArgumentException("This shop is not available.")
         var newLogo: File? = null
@@ -193,8 +248,6 @@ class PosRepository(
             put("kitchen_printer_port", shop.kitchenPrinterPort)
             put("kitchen_printer_label", kitchenLabel)
             put("kitchen_printer_code_page", shop.kitchenPrinterCodePage)
-            put("self_order_url", selfOrderUrl)
-            put("self_order_enabled", if (shop.selfOrderEnabled) 1 else 0)
             put("updated_at", now())
         }
         try {
@@ -2082,8 +2135,6 @@ class PosRepository(
             kitchenPrinterPort = c.dbl("kitchen_printer_port").toInt(),
             kitchenPrinterLabel = c.text("kitchen_printer_label"),
             kitchenPrinterCodePage = c.dbl("kitchen_printer_code_page").toInt(),
-            selfOrderUrl = c.text("self_order_url"),
-            selfOrderEnabled = c.dbl("self_order_enabled") != 0.0,
         )
 
     private fun mapUser(c: Cursor): User = User(
@@ -2218,6 +2269,11 @@ class PosRepository(
             db.setForeignKeyConstraintsEnabled(true)
         }
 
+        override fun onOpen(db: SQLiteDatabase) {
+            super.onOpen(db)
+            if (!db.isReadOnly) removeSelfOrderColumns(db)
+        }
+
         override fun onCreate(db: SQLiteDatabase) {
             for (statement in SCHEMA.split(";")) {
                 val sql = statement.trim()
@@ -2266,18 +2322,14 @@ class PosRepository(
                 db.execSQL("ALTER TABLE shops ADD COLUMN kitchen_printer_label TEXT NOT NULL DEFAULT 'Kitchen'")
                 db.execSQL("ALTER TABLE shops ADD COLUMN kitchen_printer_code_page INTEGER NOT NULL DEFAULT 20")
             }
-            if (oldVersion < 8) {
-                db.execSQL("ALTER TABLE shops ADD COLUMN self_order_url TEXT NOT NULL DEFAULT ''")
-            }
-            if (oldVersion < 9) {
-                db.execSQL("ALTER TABLE shops ADD COLUMN self_order_enabled INTEGER NOT NULL DEFAULT 0")
-            }
+            // Version 10 removes the self-order settings. pre-v10 tables still
+            // carry the legacy columns; onOpen rebuilds `shops` without them.
         }
     }
 
     companion object {
         const val DB_NAME = "powerpos.db"
-        const val DB_VERSION = 9
+        const val DB_VERSION = 10
         private const val META_DEMO_LOGO_SEEDED = "demo_shop_logo_seeded"
 
         private const val PRODUCT_OPTIONS_TABLE =
@@ -2287,19 +2339,7 @@ class PosRepository(
                 "active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
 
         private val SCHEMA = """
-            CREATE TABLE IF NOT EXISTS shops (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-                address TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
-                receipt_header TEXT NOT NULL DEFAULT '', receipt_footer TEXT NOT NULL DEFAULT '',
-                currency_symbol TEXT NOT NULL DEFAULT '฿', active INTEGER NOT NULL DEFAULT 1,
-                allow_negative_stock INTEGER NOT NULL DEFAULT 0, separate_order INTEGER NOT NULL DEFAULT 0, vat_percent REAL NOT NULL DEFAULT 0,
-                service_charge_percent REAL NOT NULL DEFAULT 0, daily_bill_quota INTEGER NOT NULL DEFAULT 1000,
-                promptpay_id TEXT NOT NULL DEFAULT '', promptpay_name TEXT NOT NULL DEFAULT '',
-                image_path TEXT NOT NULL DEFAULT '', kitchen_printer_enabled INTEGER NOT NULL DEFAULT 0,
-                kitchen_printer_hosts TEXT NOT NULL DEFAULT '', kitchen_printer_port INTEGER NOT NULL DEFAULT 9100,
-                kitchen_printer_label TEXT NOT NULL DEFAULT 'Kitchen', kitchen_printer_code_page INTEGER NOT NULL DEFAULT 20,
-                self_order_url TEXT NOT NULL DEFAULT '', self_order_enabled INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+            ${shopsTable("shops")};
             CREATE TABLE IF NOT EXISTS categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
                 name TEXT NOT NULL, slug TEXT NOT NULL, color TEXT NOT NULL DEFAULT '#FF5A2A',

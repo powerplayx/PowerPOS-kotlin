@@ -16,8 +16,8 @@ import com.powerpos.mobile.domain.PreSaleBillHtml
 
 /**
  * Displays the same self-contained HTML5 pre-sale bill used for printing.
- * JavaScript, storage and network loading stay disabled; the logo, if any, and
- * the optional self-order QR are embedded in the document itself.
+ * JavaScript, storage and network loading stay disabled; the logo, if any, is
+ * embedded in the document itself.
  */
 @Suppress("DEPRECATION")
 @Composable

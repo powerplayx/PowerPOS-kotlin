@@ -25,8 +25,6 @@ data class Shop(
     val kitchenPrinterPort: Int = 9100,
     val kitchenPrinterLabel: String = "Kitchen",
     val kitchenPrinterCodePage: Int = 20,
-    val selfOrderUrl: String = "",
-    val selfOrderEnabled: Boolean = false,
 )
 
 data class User(

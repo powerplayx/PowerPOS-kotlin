@@ -2,19 +2,14 @@ package com.powerpos.mobile.domain
 
 /**
  * Self-contained HTML5 pre-sale bill for the open cart. It is a customer copy
- * printed before payment and is never stored as a sale. The self-order QR is
- * embedded only when Shop settings enable self order and the stored URL is a
- * valid, non-loopback http/https link. No scripts or external resources are used.
+ * printed before payment and is never stored as a sale. No scripts or external
+ * resources are used.
  */
 object PreSaleBillHtml {
     fun document(bill: PreSaleBill, logoDataUri: String? = null): String {
         val shop = bill.shop
         val symbol = shop.currencySymbol.ifBlank { "฿" }
         val logo = logoDataUri?.takeIf { it.isNotBlank() }
-        val qrContent = SelfOrderLink.qrContent(shop)
-        val qrSvg = qrContent?.let { url ->
-            runCatching { QrSvg.forContent(url, ariaLabel = "Self-order QR code") }.getOrNull()
-        }
         val itemCount = Totals.itemCount(bill.lines)
 
         return buildString {
@@ -58,11 +53,6 @@ object PreSaleBillHtml {
             appendLine("    .counter { margin-top: 2mm; }")
             appendLine("    .counter strong { font-size: 1.04em; }")
             appendLine("    .counter span { font-size: 0.94em; }")
-            appendLine("    .bill-qr { margin: 3mm auto 1mm; text-align: center; page-break-inside: avoid; }")
-            appendLine("    .bill-qr svg { display: block; width: 38mm; height: 38mm; margin: 0 auto 1.2mm; }")
-            appendLine("    .bill-qr .kicker { font-size: 0.86em; font-weight: 700; letter-spacing: 0.08em; }")
-            appendLine("    .bill-qr .caption { font-size: 1.02em; font-weight: 700; }")
-            appendLine("    .bill-qr .hint { font-size: 0.88em; }")
             appendLine("  </style>")
             appendLine("</head>")
             appendLine("<body>")
@@ -129,15 +119,6 @@ object PreSaleBillHtml {
             appendLine("      <strong>Please pay at the counter.</strong><br>")
             appendLine("      <span>Keep this bill for your order.</span>")
             appendLine("    </div>")
-            if (qrSvg != null) {
-                appendLine("    <div class=\"rule\"></div>")
-                appendLine("    <div class=\"bill-qr\">")
-                appendLine("      <div class=\"kicker\">SELF-ORDER</div>")
-                appendLine("      $qrSvg")
-                appendLine("      <div class=\"caption\">Scan to order</div>")
-                appendLine("      <div class=\"hint\">Scan with your phone camera to open the menu and send your order.</div>")
-                appendLine("    </div>")
-            }
             appendLine("  </article>")
             appendLine("</body>")
             appendLine("</html>")

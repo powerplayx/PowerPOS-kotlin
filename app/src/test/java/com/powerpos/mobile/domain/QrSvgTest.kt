@@ -26,9 +26,9 @@ class QrSvgTest {
     }
 
     @Test
-    fun aCustomAriaLabelDescribesASelfOrderQr() {
-        val svg = QrSvg.forContent("https://shop.example/order", ariaLabel = "Self-order QR code")
-        assertTrue(svg.contains("aria-label=\"Self-order QR code\""))
+    fun aCustomAriaLabelIsUsedForOtherQrContent() {
+        val svg = QrSvg.forContent("https://shop.example/order", ariaLabel = "Order QR code")
+        assertTrue(svg.contains("aria-label=\"Order QR code\""))
         assertFalse(svg.contains("PromptPay QR code"))
         assertFalse(svg.contains("<script"))
         assertFalse(svg.contains("href="))
@@ -56,10 +56,8 @@ class QrSvgTest {
     }
 
     @Test
-    fun aSelfOrderUrlSurvivesTheQrRoundTrip() {
-        val payload = SelfOrderLink.normalize(
-            "https://shop.example/PowerPOS/self-order.php?t=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-        )
+    fun aUrlPayloadSurvivesTheQrRoundTrip() {
+        val payload = "https://shop.example/order?table=8"
         val decoded = QRCodeReader().decode(
             BinaryBitmap(GlobalHistogramBinarizer(MatrixLuminanceSource(QrSvg.matrix(payload)))),
             mapOf(DecodeHintType.PURE_BARCODE to true),

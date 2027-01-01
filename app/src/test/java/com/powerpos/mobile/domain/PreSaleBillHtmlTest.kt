@@ -6,16 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreSaleBillHtmlTest {
-    private val link = "https://shop.example/PowerPOS/self-order.php?t=0123456789abcdef0123456789abcdef"
-
-    private fun shop(enabled: Boolean = true, url: String = link) = Shop(
+    private fun shop() = Shop(
         name = "Demo Kitchen",
         address = "128 Sukhumvit Road, Bangkok",
         phone = "+66 81 234 5678",
         currencySymbol = "฿",
         receiptFooter = "Thank you",
-        selfOrderUrl = url,
-        selfOrderEnabled = enabled,
     )
 
     private fun bill(
@@ -95,7 +91,7 @@ class PreSaleBillHtmlTest {
         val product = Product(id = 1, description = "Water", price1 = 10.0)
         val line = CartLine(lineId = "line-2", product = product, qty = 1.0, orderedAt = 0L)
         val plain = PreSaleBill(
-            shop = shop(enabled = false, url = ""),
+            shop = shop(),
             cashierName = "",
             priceTier = 1,
             lines = listOf(line),
@@ -114,30 +110,17 @@ class PreSaleBillHtmlTest {
     }
 
     @Test
-    fun includesTheSelfOrderQrOnlyWhenEnabledAndTheLinkIsValid() {
-        val enabledHtml = PreSaleBillHtml.document(bill(shop = shop(enabled = true)))
-        assertTrue(enabledHtml.contains("SELF-ORDER"))
-        assertTrue(enabledHtml.contains("Scan to order"))
-        assertTrue(enabledHtml.contains("Scan with your phone camera to open the menu and send your order."))
-        assertTrue(enabledHtml.contains("aria-label=\"Self-order QR code\""))
-        assertTrue(enabledHtml.contains(QrSvg.forContent(link, ariaLabel = "Self-order QR code")))
-        assertFalse(enabledHtml.contains(link))
+    fun neverIncludesASelfOrderQrOrRelatedText() {
+        val html = PreSaleBillHtml.document(bill())
 
-        val defaultOff = PreSaleBillHtml.document(bill(shop = shop(enabled = false)))
-        assertFalse(defaultOff.contains("SELF-ORDER"))
-        assertFalse(defaultOff.contains("Scan to order"))
-        assertFalse(defaultOff.contains("Self-order QR code"))
-        assertFalse(defaultOff.contains("receipt-qr-code"))
-
-        val enabledBlank = PreSaleBillHtml.document(bill(shop = shop(enabled = true, url = "   ")))
-        assertFalse(enabledBlank.contains("SELF-ORDER"))
-        assertFalse(enabledBlank.contains("Self-order QR code"))
-
-        val enabledInvalid = PreSaleBillHtml.document(
-            bill(shop = shop(enabled = true, url = "http://localhost:8090/PowerPOS/self-order.php?t=abc")),
-        )
-        assertFalse(enabledInvalid.contains("SELF-ORDER"))
-        assertFalse(enabledInvalid.contains("Self-order QR code"))
+        assertFalse(html.contains("SELF-ORDER"))
+        assertFalse(html.contains("Scan to order"))
+        assertFalse(html.contains("self-order", ignoreCase = true))
+        assertFalse(html.contains("<svg"))
+        assertFalse(html.contains("bill-qr"))
+        assertFalse(html.contains("aria-label"))
+        assertFalse(html.contains("http://"))
+        assertFalse(html.contains("https://"))
     }
 
     @Test
@@ -177,6 +160,5 @@ class PreSaleBillHtmlTest {
         )
         assertEquals("", PreSaleBill().cashierName)
         assertEquals(1, PreSaleBill().priceTier)
-        assertFalse(PreSaleBill().shop.selfOrderEnabled)
     }
 }

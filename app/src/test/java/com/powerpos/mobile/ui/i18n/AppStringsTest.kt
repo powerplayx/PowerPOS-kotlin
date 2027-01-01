@@ -40,24 +40,10 @@ class AppStringsTest {
         assertEquals("เดือนถัดไป", thai.t("Next month"))
         assertEquals("ปีก่อนหน้า", thai.t("Previous year"))
         assertEquals("ปีถัดไป", thai.t("Next year"))
-        assertEquals("ลิงก์สั่งซื้อด้วยตนเอง", thai.t("Self-order URL"))
-        assertEquals("เปิดใช้การสั่งซื้อด้วยตนเอง", thai.t("Enable self order"))
-        assertEquals(
-            "แสดง QR สั่งซื้อด้วยตนเองบนบิลก่อนชำระและปกโบรชัวร์ ค่าเริ่มต้นคือปิด ต้องมีลิงก์สั่งซื้อด้วยตนเองที่ถูกต้อง",
-            thai.t("Show the self-order QR on the pre-sale bill and brochure cover. Default is off. A valid Self-order URL is required."),
-        )
         assertEquals("บิลก่อนชำระ", thai.t("Pre-sale bill"))
         assertEquals(
             "สำเนาสำหรับลูกค้า · ไม่ใช่ใบเสร็จ",
             thai.t("Customer copy · not a receipt"),
-        )
-        assertEquals(
-            "ลูกค้าสามารถสแกน QR บนบิลก่อนชำระหรือปกโบรชัวร์เพื่อเปิดลิงก์นี้ได้เมื่อเปิดใช้การสั่งซื้อด้วยตนเอง วางลิงก์สั่งซื้อของลูกค้าจาก PowerPOS-online เช่น https://your-domain/PowerPOS/self-order.php?t=...",
-            thai.t("Customers can scan the QR on the pre-sale bill or brochure cover to open this link when self order is enabled. Paste the customer self-order link from PowerPOS-online, for example https://your-domain/PowerPOS/self-order.php?t=..."),
-        )
-        assertEquals(
-            "กรุณากรอกลิงก์สั่งซื้อด้วยตนเองก่อนเปิดใช้การสั่งซื้อด้วยตนเอง",
-            thai.t("Enter the self-order URL before enabling self order."),
         )
         assertEquals(
             "ไม่สามารถพิมพ์บิลก่อนชำระได้",
@@ -66,14 +52,6 @@ class AppStringsTest {
         assertEquals(
             "ไม่สามารถโหลดบิลก่อนชำระได้",
             thai.t("The pre-sale bill could not be loaded."),
-        )
-        assertEquals(
-            "กรุณากรอกลิงก์สั่งซื้อด้วยตนเองแบบเต็มที่ขึ้นต้นด้วย http:// หรือ https://",
-            thai.t("Enter a full http:// or https:// self-order link."),
-        )
-        assertEquals(
-            "กรุณาใช้ที่อยู่ LAN หรือที่อยู่สาธารณะ ลิงก์ localhost ใช้งานได้เฉพาะบนอุปกรณ์นี้",
-            thai.t("Use a LAN or public address; localhost links only work on this device."),
         )
         assertEquals(
             "ยอดขาย หมวดหมู่ยอดนิยม และสินค้าขายดีในช่วงวันที่ที่เลือก",

@@ -104,8 +104,6 @@ class BackupZipRepositoryTest {
 
     @Test
     fun createsCompleteZipWithDatabaseSettingsPhotosLogoAndManifest() {
-        val link = "https://shop.example/PowerPOS/self-order.php?t=zip-backup-test"
-        shop = repo.saveShop(shop.copy(selfOrderUrl = link))
         val padThai = repo.getProducts(shop.id).first { it.description == "Pad Thai" }
         val cart = CartEngine.add(emptyList(), padThai, emptyList(), qty = 1.0)
         val sale = repo.checkout(admin.id, 1, cart, 0.0, "cash", 1_000.0, "zip backup")
@@ -158,7 +156,9 @@ class BackupZipRepositoryTest {
                 val settingsText = zip.getInputStream(zip.getEntry(BackupZip.SETTINGS_NAME))
                     .use { it.readBytes().toString(Charsets.UTF_8) }
                 assertEquals(ShopSettingsBackup.json(shop), settingsText)
-                assertEquals(link, JSONObject(settingsText).getJSONObject("shop").getString("self_order_url"))
+                val settingsShop = JSONObject(settingsText).getJSONObject("shop")
+                assertFalse(settingsShop.has("self_order_url"))
+                assertFalse(settingsShop.has("self_order_enabled"))
 
                 val manifest = JSONObject(
                     zip.getInputStream(zip.getEntry(BackupZip.MANIFEST_NAME))
@@ -223,10 +223,13 @@ class BackupZipRepositoryTest {
                     assertTrue(cursor.moveToFirst())
                     assertEquals(repo.getProduct(padThai.id)!!.qty, cursor.getDouble(0), 0.001)
                 }
-                snapshot.rawQuery("SELECT self_order_url FROM shops LIMIT 1", null).use { cursor ->
-                    assertTrue(cursor.moveToFirst())
-                    assertEquals(link, cursor.getString(0))
+                val shopColumns = mutableSetOf<String>()
+                snapshot.rawQuery("PRAGMA table_info(shops)", null).use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) shopColumns += cursor.getString(nameIndex)
                 }
+                assertFalse("self_order_url" in shopColumns)
+                assertFalse("self_order_enabled" in shopColumns)
             } finally {
                 snapshot.close()
             }
