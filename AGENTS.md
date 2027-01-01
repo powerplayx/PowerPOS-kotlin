@@ -25,8 +25,10 @@ Do not substitute an emulator or any other device.
 - Never commit pairing codes, ADB keys, tokens, or private device addresses to the repository.
 - Pair with `adb pair <host:port> <code>`. The pairing endpoint is separate from the normal wireless debugging connection endpoint; after pairing, connect with the IP and port shown on the device's main Wireless debugging screen, then confirm with `adb devices -l`. If the pairing port refuses connections, ask the user to reopen the pairing dialog and provide the new endpoint and code; do not reuse an old code.
 
-## Known Mi 10T Pro blocker (2027-01-01)
+## Known Mi 10T Pro ADB restrictions (2027-01-01)
 
 - Wireless pairing and `adb connect` work, and the device reports `M2007J3SG` / `apollo` / Android 12.
-- On this unit MIUI still rejects ADB APK installs with `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user` and rejects shell input with `SecurityException: Injecting to another application requires INJECT_EVENTS permission`, even after the user enabled “Install via USB” and “USB debugging (Security settings)”.
-- The 2.1.0 device pass on this unit is therefore pending. Before retrying, try rebooting the device or revoking/renewing its wireless debugging authorization, or install the APK manually; do not report the Mi 10T Pro pass as complete until the app is installed, launched and tested on it.
+- On this unit MIUI rejects ADB APK installs with `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user` and rejects shell input with `SecurityException: Injecting to another application requires INJECT_EVENTS permission`.
+- "Install via USB" and "USB debugging (Security settings)" are off on this unit; MIUI's own verification for either fails with "Insert your SIM card" because no SIM card is inserted. Do not rely on ADB install or shell input injection unless a SIM card is inserted and those two switches are enabled.
+- Workaround used on 2027-01-01: push the APK to the device's Downloads, install it through MIUI File Manager → Package installer (following the on-device install and Play Protect prompts), and drive the UI with UiAutomator accessibility actions (`ACTION_CLICK` / `ACTION_SET_TEXT`) instead of shell input. The 2.1.0 build was installed and exercised this way.
+- Do not report a Mi 10T Pro pass complete until the build is installed, launched and tested on it. For future builds, repeat the on-device install and accessibility-driven pass, or insert a SIM and enable the developer switches before relying on ADB.
