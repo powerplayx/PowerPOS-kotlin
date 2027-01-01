@@ -1,6 +1,9 @@
 package com.powerpos.mobile.domain
 
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Builds the shop report as a self-contained HTML document. It has no scripts,
@@ -11,6 +14,25 @@ object ReportHtml {
     private val chartColors = listOf("#FF5A2A", "#2D62B7", "#12856F", "#7C5CD6", "#B97808", "#C73F44")
     private const val otherColor = "#C7C1B5"
     private const val maxSlices = 5
+    private val weekdayShortLabels = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+    private val weekdayFullLabels = listOf(
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    )
+    private val weekdayColors = listOf(
+        "#E53935",
+        "#FDD835",
+        "#F48FB1",
+        "#43A047",
+        "#FB8C00",
+        "#4FC3F7",
+        "#D81B60",
+    )
 
     fun document(report: ShopReport, shop: Shop?): String {
         val symbol = shop?.currencySymbol?.ifBlank { "฿" } ?: "฿"
@@ -24,6 +46,8 @@ object ReportHtml {
         val maxItemQuantity = favoriteItems.maxOfOrNull { it.quantity }?.coerceAtLeast(0.0001) ?: 1.0
         val dailyMax = report.days.maxOfOrNull { it.total }?.coerceAtLeast(0.01) ?: 1.0
         val paymentMax = report.payments.maxOfOrNull { it.total }?.coerceAtLeast(0.01) ?: 1.0
+        val weekdays = weekdaySales(report.days)
+        val weekdayMax = weekdays.maxOfOrNull { it.total }?.coerceAtLeast(0.01) ?: 1.0
 
         fun money(value: Double): String = escape(Money.money(value, symbol))
         fun quantity(value: Double): String = escape(Money.quantity(value))
@@ -158,6 +182,49 @@ object ReportHtml {
             appendLine("  </section>")
 
             appendLine("  <section>")
+            appendLine("    <div class=\"section-head\"><h2>Day of week</h2><p>Completed sales by weekday in the selected From–To range.</p></div>")
+            appendLine("    <div class=\"panel\">")
+            appendLine("      <div class=\"weekday-values\" aria-hidden=\"true\">")
+            weekdays.forEach { sale ->
+                appendLine("        <span class=\"weekday-value\">${escape(chartMoney(sale.total, symbol))}</span>")
+            }
+            appendLine("      </div>")
+            appendLine("      <div class=\"weekday-plot-row\">")
+            weekdays.forEach { sale ->
+                val height = (sale.total / weekdayMax * 100.0).coerceIn(0.0, 100.0)
+                val bills = "${sale.bills} ${if (sale.bills == 1) "bill" else "bills"}"
+                appendLine(
+                    "        <div class=\"weekday-plot\"><div class=\"weekday-bar\" role=\"img\" " +
+                        "aria-label=\"${escape(sale.fullLabel)}: ${money(sale.total)} · $bills\" " +
+                        "title=\"${escape(sale.fullLabel)}: ${money(sale.total)} · $bills\" " +
+                        "style=\"height:${decimal(height)}%;background:${sale.color}\"></div></div>",
+                )
+            }
+            appendLine("      </div>")
+            appendLine("      <div class=\"weekday-names\">")
+            weekdays.forEach { sale ->
+                appendLine(
+                    "        <span class=\"weekday-name\"><i class=\"weekday-dot\" " +
+                        "style=\"background:${sale.color}\"></i>${escape(sale.shortLabel)}</span>",
+                )
+            }
+            appendLine("      </div>")
+            appendLine("      <div class=\"weekday-details\">")
+            weekdays.forEach { sale ->
+                val bills = "${sale.bills} ${if (sale.bills == 1) "bill" else "bills"}"
+                appendLine(
+                    "        <div class=\"weekday-detail\"><span class=\"weekday-dot\" " +
+                        "style=\"background:${sale.color}\"></span>" +
+                        "<span class=\"weekday-detail-name\">${escape(sale.fullLabel)}</span>" +
+                        "<strong class=\"weekday-detail-total\">${money(sale.total)}</strong>" +
+                        "<span class=\"weekday-detail-bills\">$bills</span></div>",
+                )
+            }
+            appendLine("      </div>")
+            appendLine("    </div>")
+            appendLine("  </section>")
+
+            appendLine("  <section>")
             appendLine("    <div class=\"section-head\"><h2>Payment mix</h2><p>How customers paid in this period.</p></div>")
             appendLine("    <div class=\"panel\">")
             if (report.payments.isEmpty()) {
@@ -231,6 +298,39 @@ object ReportHtml {
         return slices
     }
 
+    private fun weekdaySales(days: List<ReportDay>): List<WeekdaySale> {
+        val bills = IntArray(7)
+        val totals = DoubleArray(7)
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+            isLenient = false
+        }
+        val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        for (day in days) {
+            val date = runCatching { parser.parse(day.day) }.getOrNull() ?: continue
+            calendar.time = date
+            val index = calendar.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+            if (index !in 0..6) continue
+            bills[index] += day.bills
+            totals[index] += day.total
+        }
+        return weekdayShortLabels.indices.map { index ->
+            WeekdaySale(
+                shortLabel = weekdayShortLabels[index],
+                fullLabel = weekdayFullLabels[index],
+                color = weekdayColors[index],
+                bills = bills[index],
+                total = totals[index],
+            )
+        }
+    }
+
+    private fun chartMoney(value: Double, symbol: String): String = when {
+        value >= 1_000_000 -> String.format(Locale.US, "%s%.2fM", symbol, value / 1_000_000.0)
+        value >= 10_000 -> String.format(Locale.US, "%s%.1fK", symbol, value / 1_000.0)
+        else -> Money.money(value, symbol)
+    }
+
     private fun decimal(value: Double): String = String.format(Locale.US, "%.2f", value)
 
     private fun escape(value: String): String {
@@ -253,6 +353,14 @@ object ReportHtml {
         val quantity: Double,
         val revenue: Double,
         val color: String,
+    )
+
+    private data class WeekdaySale(
+        val shortLabel: String,
+        val fullLabel: String,
+        val color: String,
+        val bills: Int,
+        val total: Double,
     )
 
     private val STYLE = """
@@ -301,6 +409,22 @@ object ReportHtml {
         .mini-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 92px; gap: 9px; align-items: center; padding: 5px 0; font-size: 10.5px; }
         .mini-label { color: #5E6A76; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .mini-value { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .weekday-values, .weekday-plot-row, .weekday-names { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; text-align: center; }
+        .weekday-values { min-height: 24px; align-items: end; }
+        .weekday-value { color: #5D6975; font-size: 9px; font-weight: 600; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .weekday-plot-row { align-items: end; border-bottom: 1px solid #E7E3DA; }
+        .weekday-plot { display: flex; align-items: flex-end; justify-content: center; height: 150px; min-width: 0; }
+        .weekday-bar { width: 64%; max-width: 44px; min-height: 2px; border: 1px solid rgba(23, 33, 43, .10); border-radius: 8px 8px 3px 3px; }
+        .weekday-names { margin-top: 7px; }
+        .weekday-name { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; font-size: 11px; font-weight: 700; }
+        .weekday-dot { display: inline-block; flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; }
+        .weekday-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2px 16px; margin-top: 12px; padding-top: 9px; border-top: 1px solid #F0ECE4; }
+        .weekday-detail { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; gap: 2px 7px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid #F7F3EC; font-size: 10.5px; }
+        .weekday-detail:last-child { border-bottom: 0; }
+        .weekday-detail > .weekday-dot { align-self: center; }
+        .weekday-detail-name { color: #5E6A76; }
+        .weekday-detail-total { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .weekday-detail-bills { grid-column: 2 / 4; color: #8A949F; font-size: 9.5px; }
         .kv { display: flex; justify-content: space-between; gap: 18px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid #F0ECE4; font-size: 11.5px; }
         .kv:last-child { border-bottom: 0; }
         .kv span { color: #6F7B88; }
@@ -330,7 +454,16 @@ object ReportHtml {
           .legend-value { grid-column: 2; text-align: left; white-space: normal; }
           .panel { padding: 12px; border-radius: 14px; }
           .mini-row { grid-template-columns: 76px minmax(0, 1fr) 82px; gap: 6px; font-size: 10px; }
+          .weekday-values, .weekday-plot-row, .weekday-names { gap: 4px; }
+          .weekday-values { min-height: 20px; }
+          .weekday-value { font-size: 8px; }
+          .weekday-plot { height: 124px; }
+          .weekday-name { font-size: 10px; gap: 3px; }
+          .weekday-details { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; }
           .pay-top { grid-template-columns: minmax(0, 1fr) 54px 82px; gap: 6px; }
+        }
+        @media (max-width: 520px) {
+          .weekday-values { display: none; }
         }
     """.trimIndent()
 }

@@ -74,6 +74,41 @@ class ReportHtmlTest {
         assertTrue(html.contains("Payment mix"))
         assertTrue(html.contains("Low stock"))
         assertTrue(html.contains("2027-01-02"))
+        assertTrue(html.contains("<h2>Day of week</h2>"))
+    }
+
+    @Test
+    fun rendersWeekdaySalesForTheSelectedRangeWithTheRequestedColors() {
+        val html = ReportHtml.document(
+            report.copy(
+                from = "2027-01-01",
+                to = "2027-01-09",
+                days = listOf(
+                    ReportDay("2027-01-03", 1, 10.0), // Sunday
+                    ReportDay("2027-01-04", 2, 20.0), // Monday
+                    ReportDay("2027-01-01", 1, 25.0), // Friday
+                    ReportDay("2027-01-08", 2, 60.0), // Friday, merged with the first Friday
+                ),
+            ),
+            shop,
+        )
+        assertTrue(html.contains("<h2>Day of week</h2>"))
+        assertTrue(html.contains("Completed sales by weekday in the selected From–To range."))
+        val colors = listOf("#E53935", "#FDD835", "#F48FB1", "#43A047", "#FB8C00", "#4FC3F7", "#D81B60")
+        colors.forEach { color -> assertTrue(html.contains("background:$color")) }
+        assertTrue(html.contains("title=\"Sunday: ฿10.00 · 1 bill\""))
+        assertTrue(html.contains("title=\"Monday: ฿20.00 · 2 bills\""))
+        assertTrue(html.contains("title=\"Tuesday: ฿0.00 · 0 bills\""))
+        assertTrue(html.contains("title=\"Wednesday: ฿0.00 · 0 bills\""))
+        assertTrue(html.contains("title=\"Thursday: ฿0.00 · 0 bills\""))
+        assertTrue(html.contains("title=\"Friday: ฿85.00 · 3 bills\""))
+        assertTrue(html.contains("title=\"Saturday: ฿0.00 · 0 bills\""))
+        assertTrue(html.contains("height:11.76%;background:#E53935"))
+        assertTrue(html.contains("height:23.53%;background:#FDD835"))
+        assertTrue(html.contains("height:100.00%;background:#4FC3F7"))
+        assertTrue(html.contains("height:0.00%;background:#D81B60"))
+        assertTrue(html.contains("<strong class=\"weekday-detail-total\">฿85.00</strong>"))
+        assertTrue(html.contains("<span class=\"weekday-detail-bills\">3 bills</span>"))
     }
 
     @Test
@@ -103,6 +138,8 @@ class ReportHtmlTest {
         assertTrue(html.contains("No completed sales in this range yet."))
         assertTrue(html.contains("No payments recorded yet."))
         assertTrue(html.contains("All active products are above their low-stock level."))
+        assertTrue(html.contains("<h2>Day of week</h2>"))
+        assertTrue(html.contains("title=\"Sunday: ฿0.00 · 0 bills\""))
         assertFalse(html.contains("NaN"))
         assertFalse(html.contains("Infinity"))
     }
