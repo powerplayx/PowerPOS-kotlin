@@ -1,5 +1,8 @@
 package com.powerpos.mobile.ui.screens
 
+import android.content.ClipData
+import android.content.Intent
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
@@ -44,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,16 +62,20 @@ import com.powerpos.mobile.ui.components.Pill
 import com.powerpos.mobile.ui.components.ProductImage
 import com.powerpos.mobile.ui.components.SectionHeader
 import com.powerpos.mobile.ui.components.stockColors
+import com.powerpos.mobile.ui.i18n.LocalAppStrings
 import com.powerpos.mobile.ui.theme.BrandSoft
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
     var query by remember { mutableStateOf("") }
     var editorOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Product?>(null) }
     var showCategories by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf(false) }
+    var exportingBrochure by remember { mutableStateOf(false) }
     val currency = state.shop?.currencySymbol ?: "฿"
     val filtered = state.products.filter {
         query.isBlank() || it.description.contains(query.trim(), ignoreCase = true) ||
@@ -75,6 +84,27 @@ fun ProductsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
     }
     val addOnCount = state.activeOptions.values.sumOf { it.size }
     val canManage = state.user?.canManage == true
+
+    fun shareBrochure(file: java.io.File) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val shopName = state.shop?.name?.trim().orEmpty()
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(
+                    Intent.EXTRA_SUBJECT,
+                    if (shopName.isBlank()) "Product menu" else "$shopName product menu",
+                )
+                putExtra(Intent.EXTRA_TEXT, "Product menu · A4 PDF")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri("Product menu PDF", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(share, strings.t("Export brochure")))
+        }.onFailure {
+            viewModel.notify("No app is available to share the brochure.")
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -86,14 +116,14 @@ fun ProductsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                 title = "Product catalogue",
                 subtitle = "${state.products.size} products · $addOnCount active add-ons",
             )
-            if (canManage) {
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (canManage) {
                     OutlinedButton(
                         onClick = { showImport = true },
                         shape = RoundedCornerShape(13.dp),
@@ -112,6 +142,25 @@ fun ProductsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                         Spacer(Modifier.width(5.dp))
                         Text("Categories")
                     }
+                }
+                OutlinedButton(
+                    onClick = export@{
+                        if (exportingBrochure) return@export
+                        exportingBrochure = true
+                        viewModel.exportBrochure { file ->
+                            exportingBrochure = false
+                            if (file != null) shareBrochure(file)
+                        }
+                    },
+                    enabled = state.products.isNotEmpty() && !exportingBrochure,
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (exportingBrochure) "Preparing…" else "Export brochure")
+                }
+                if (canManage) {
                     Button(
                         onClick = {
                             editing = null
@@ -125,7 +174,8 @@ fun ProductsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                         Text("New product")
                     }
                 }
-            } else {
+            }
+            if (!canManage) {
                 Surface(
                     shape = RoundedCornerShape(13.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,

@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.PowerPosApp
+import com.powerpos.mobile.domain.Brochure
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Category
@@ -40,6 +41,7 @@ import com.powerpos.mobile.update.AvailableUpdate
 import com.powerpos.mobile.update.UpdateCheck
 import com.powerpos.mobile.update.UpdateException
 import com.powerpos.mobile.update.UpdateManager
+import com.powerpos.mobile.ui.components.BrochurePdfWriter
 import com.powerpos.mobile.ui.i18n.AppLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -878,6 +880,36 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 null
             }
             onResult(csv)
+        }
+    }
+
+    /** Writes the current catalogue to an A4 PDF brochure and returns the cache file. */
+    fun exportBrochure(onDone: (File?) -> Unit) {
+        val shop = _state.value.shop
+        val sections = Brochure.sections(_state.value.categories, _state.value.products)
+        if (shop == null || sections.isEmpty()) {
+            _events.tryEmit("Add at least one product before exporting a brochure.")
+            onDone(null)
+            return
+        }
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val output = File(File(app.cacheDir, "brochures"), Brochure.FILE_NAME)
+                    output.parentFile?.mkdirs()
+                    try {
+                        BrochurePdfWriter(app).write(shop, sections, output)
+                        output
+                    } catch (exception: Exception) {
+                        output.delete()
+                        throw exception
+                    }
+                }.getOrNull()
+            }
+            if (file == null) {
+                _events.tryEmit("The brochure could not be created.")
+            }
+            onDone(file)
         }
     }
 

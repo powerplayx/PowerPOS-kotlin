@@ -10,6 +10,7 @@ class AppStringsTest {
     @Test
     fun englishLeavesLabelsAndMessagesUnchanged() {
         assertEquals("Import folder", english.t("Import folder"))
+        assertEquals("Export brochure", english.t("Export brochure"))
         assertEquals("27 products · 16 active add-ons", english.t("27 products · 16 active add-ons"))
         assertEquals("Sale POWERPOS-270101-0001 completed.", english.t("Sale POWERPOS-270101-0001 completed."))
         assertEquals("Pad Thai", english.t("Pad Thai"))
@@ -20,6 +21,10 @@ class AppStringsTest {
         assertEquals("หน้าขาย", thai.t("Point of Sale"))
         assertEquals("สินค้าและส่วนเสริม", thai.t("Products & add-ons"))
         assertEquals("นำเข้าโฟลเดอร์", thai.t("Import folder"))
+        assertEquals("ส่งออกโบรชัวร์", thai.t("Export brochure"))
+        assertEquals("เพิ่มสินค้าอย่างน้อยหนึ่งรายการก่อนส่งออกโบรชัวร์", thai.t("Add at least one product before exporting a brochure."))
+        assertEquals("ไม่สามารถสร้างโบรชัวร์ได้", thai.t("The brochure could not be created."))
+        assertEquals("ไม่มีแอปสำหรับแชร์โบรชัวร์", thai.t("No app is available to share the brochure."))
         assertEquals("ตั้งค่าร้าน", thai.t("Shop settings"))
         assertEquals("เข้าสู่ระบบ", thai.t("Sign in"))
         assertEquals("ยกเลิก", thai.t("Cancel"))
