@@ -63,9 +63,13 @@ private const val MAX_FOLDER_IMPORT_BYTES = 12 * 1024 * 1024
  * Offline SQLite store for PowerPOS. Schema version 7 adds kitchen printer
  * settings; older databases are upgraded in place.
  */
-class PosRepository(context: Context) {
+class PosRepository(
+    context: Context,
+    imageBackupStore: ImageBackupStore = defaultImageBackupStore(context),
+) {
     private val appContext = context.applicationContext
     private val helper = DbHelper(appContext)
+    private val imageBackup = ImageBackup(imageBackupStore)
     private val db: SQLiteDatabase get() = helper.writableDatabase
 
     // ------------------------------------------------------------- bootstrap ---
@@ -186,6 +190,7 @@ class PosRepository(context: Context) {
             throw exception
         }
         if (existing.imagePath != logoPath) ShopLogo.delete(appContext, existing.imagePath)
+        if (logoBytes != null || removeLogo || existing.imagePath != logoPath) syncLogoBackup()
         if (logoBytes != null || removeLogo) setMeta(META_DEMO_LOGO_SEEDED, "1")
         return getShop() ?: shop.copy(imagePath = logoPath)
     }
@@ -205,6 +210,7 @@ class PosRepository(context: Context) {
             val changed = db.update("shops", values, "id = ?", arrayOf(shop.id.toString()))
             if (changed < 1) throw IllegalArgumentException("This shop is not available.")
             setMeta(META_DEMO_LOGO_SEEDED, "1")
+            syncLogoBackup()
             getShop() ?: shop.copy(imagePath = target.absolutePath)
         }.getOrDefault(shop)
     }
@@ -370,6 +376,7 @@ class PosRepository(context: Context) {
                 imagesKeptShared++
             } else if (file.delete()) {
                 imagesDeleted++
+                imageBackup.removeProduct(file.name)
             } else {
                 imagesKeptShared++
             }
@@ -555,7 +562,12 @@ class PosRepository(context: Context) {
                             "SELECT COUNT(*) FROM products WHERE image_path = '${path.replace("'", "''")}' AND active = 1",
                         )
                         if (references == 0L) {
-                            if (file.delete()) imagesDeleted++ else imagesKept++
+                            if (file.delete()) {
+                                imagesDeleted++
+                                imageBackup.removeProduct(file.name)
+                            } else {
+                                imagesKept++
+                            }
                         } else {
                             imagesKept++
                         }
@@ -583,6 +595,7 @@ class PosRepository(context: Context) {
             "-" + System.currentTimeMillis() + ".jpg"
         val target = File(dir, safeName)
         target.outputStream().use { it.write(bytes) }
+        imageBackup.backupProduct(target)
         return target
     }
 
@@ -868,7 +881,23 @@ class PosRepository(context: Context) {
         val references = scalarLong(
             "SELECT COUNT(*) FROM products WHERE image_path = '${path.replace("'", "''")}' AND active = 1",
         )
-        if (references == 0L) file.delete()
+        if (references == 0L && file.delete()) imageBackup.removeProduct(file.name)
+    }
+
+    /**
+     * Copies app-private product photos and the shop logo into Download/PowerPOS
+     * so the folder can be zipped as a user-side backup. Existing shared files
+     * are left alone; only missing ones are written.
+     */
+    fun syncImagesToBackup(): ImageBackupSyncResult {
+        val logo = getShop()?.imagePath?.let { ShopLogo.file(appContext, it) }
+        val copied = imageBackup.syncMissing(File(appContext.filesDir, "products"), logo)
+        return ImageBackupSyncResult(copied = copied, available = imageBackup.available)
+    }
+
+    private fun syncLogoBackup() {
+        val logo = getShop()?.imagePath?.let { ShopLogo.file(appContext, it) }
+        imageBackup.backupLogo(logo)
     }
 
     // ---------------------------------------------------------------- add-ons ---
@@ -1674,6 +1703,7 @@ class PosRepository(context: Context) {
         val safeName = ImageParser.slugify(parsed.description) + "-" + ImageParser.slugify(parsed.barcode) + ".jpg"
         val target = File(dir, safeName)
         target.outputStream().use { output -> input.copyTo(output) }
+        imageBackup.backupProduct(target)
         var existing = db.rawQuery(
             "SELECT id FROM products WHERE shop_id = ? AND barcode = ? AND description = ? LIMIT 1",
             arrayOf(shop.id.toString(), parsed.barcode, parsed.description),

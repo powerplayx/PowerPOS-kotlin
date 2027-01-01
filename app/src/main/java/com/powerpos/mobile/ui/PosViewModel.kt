@@ -182,6 +182,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         stats = loaded.stats,
                     )
                 }
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching { repo.syncImagesToBackup() }
+                }
                 if (_state.value.autoUpdateCheck) checkForUpdates(manual = false)
             } catch (exception: Exception) {
                 _state.update { it.copy(loading = false, initialized = true, fatalError = exception.message ?: "Unknown error") }
@@ -820,6 +823,27 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             } catch (exception: Exception) {
                 onResult(Result.failure(exception))
             }
+        }
+    }
+
+    /** Copies missing working images into Download/PowerPOS and reports the result. */
+    fun backupImages(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { repo.syncImagesToBackup() }
+            }
+            result.onSuccess { outcome ->
+                val message = when {
+                    !outcome.available -> "Allow storage access to save images in Download/PowerPOS."
+                    outcome.copied == 0 -> "All images are already in Download/PowerPOS."
+                    else -> "Images backed up to Download/PowerPOS · ${outcome.copied} new " +
+                        if (outcome.copied == 1) "file." else "files."
+                }
+                _events.tryEmit(message)
+            }.onFailure { exception ->
+                _events.tryEmit(exception.message ?: "The images could not be backed up.")
+            }
+            onDone()
         }
     }
 

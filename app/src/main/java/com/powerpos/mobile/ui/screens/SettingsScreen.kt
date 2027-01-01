@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
@@ -111,6 +112,7 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
     var logoError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var backupBusy by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -334,6 +336,44 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                 SettingsField("Email", email, { email = it; error = null }, enabled = isAdmin, keyboardType = KeyboardType.Email, modifier = Modifier.fillMaxWidth())
                 SettingsField("Receipt footer", receiptFooter, { receiptFooter = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
                 SettingsField("Currency symbol", currency, { currency = it; error = null }, enabled = isAdmin, modifier = Modifier.fillMaxWidth())
+            }
+
+            SettingsCard(
+                icon = Icons.Outlined.Folder,
+                title = "IMAGE BACKUP",
+                modifier = Modifier.padding(top = 12.dp),
+            ) {
+                Text(
+                    "Download/PowerPOS",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Copies of the shop logo (shoplogo.png) and every product photo are saved here for zip backup. Working images stay in private app storage.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (backupBusy) return@OutlinedButton
+                        backupBusy = true
+                        viewModel.backupImages { backupBusy = false }
+                    },
+                    enabled = !backupBusy,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (backupBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Backing up…")
+                    } else {
+                        Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Back up images now")
+                    }
+                }
             }
 
             SettingsCard(

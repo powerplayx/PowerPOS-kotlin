@@ -144,6 +144,34 @@ class AppStringsTest {
     }
 
     @Test
+    fun thaiTranslatesImageBackupLabelsAndMessages() {
+        assertEquals("สำรองรูปภาพ", thai.t("IMAGE BACKUP"))
+        assertEquals("สำรองรูปภาพตอนนี้", thai.t("Back up images now"))
+        assertEquals("กำลังสำรองรูปภาพ…", thai.t("Backing up…"))
+        assertEquals(
+            "สำเนาโลโก้ร้าน (shoplogo.png) และรูปสินค้าทั้งหมดจะถูกบันทึกไว้ที่นี่เพื่อสำรองข้อมูลด้วย ZIP รูปภาพที่ใช้งานยังคงอยู่ในพื้นที่ส่วนตัวของแอป",
+            thai.t("Copies of the shop logo (shoplogo.png) and every product photo are saved here for zip backup. Working images stay in private app storage."),
+        )
+        assertEquals(
+            "อนุญาตให้เข้าถึงพื้นที่จัดเก็บเพื่อบันทึกรูปภาพใน Download/PowerPOS",
+            thai.t("Allow storage access to save images in Download/PowerPOS."),
+        )
+        assertEquals(
+            "มีรูปภาพทั้งหมดใน Download/PowerPOS แล้ว",
+            thai.t("All images are already in Download/PowerPOS."),
+        )
+        assertEquals("ไม่สามารถสำรองรูปภาพได้", thai.t("The images could not be backed up."))
+        assertEquals(
+            "สำรองรูปภาพไปยัง Download/PowerPOS แล้ว · ไฟล์ใหม่ 3",
+            thai.t("Images backed up to Download/PowerPOS · 3 new files."),
+        )
+        assertEquals(
+            "สำรองรูปภาพไปยัง Download/PowerPOS แล้ว · ไฟล์ใหม่ 1",
+            thai.t("Images backed up to Download/PowerPOS · 1 new file."),
+        )
+    }
+
+    @Test
     fun surroundingWhitespaceIsPreserved() {
         assertEquals("  ยกเลิก  ", thai.t("  Cancel  "))
         assertEquals("\nปิด\n", thai.t("\nClose\n"))

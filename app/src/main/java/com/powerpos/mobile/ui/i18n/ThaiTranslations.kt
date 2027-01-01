@@ -328,6 +328,13 @@ internal object ThaiTranslations {
         "Kitchen printer port must be a whole number between 1 and 65535." to "พอร์ตเครื่องพิมพ์ครัวต้องเป็นจำนวนเต็มระหว่าง 1 ถึง 65535",
         "Thai code page must be a whole number between 0 and 255." to "รหัสหน้ารหัสอักขระไทยต้องเป็นจำนวนเต็มระหว่าง 0 ถึง 255",
         "Printer label must be 32 characters or fewer." to "ป้ายชื่อเครื่องพิมพ์ต้องไม่เกิน 32 ตัวอักษร",
+        "IMAGE BACKUP" to "สำรองรูปภาพ",
+        "Copies of the shop logo (shoplogo.png) and every product photo are saved here for zip backup. Working images stay in private app storage." to "สำเนาโลโก้ร้าน (shoplogo.png) และรูปสินค้าทั้งหมดจะถูกบันทึกไว้ที่นี่เพื่อสำรองข้อมูลด้วย ZIP รูปภาพที่ใช้งานยังคงอยู่ในพื้นที่ส่วนตัวของแอป",
+        "Back up images now" to "สำรองรูปภาพตอนนี้",
+        "Backing up…" to "กำลังสำรองรูปภาพ…",
+        "Allow storage access to save images in Download/PowerPOS." to "อนุญาตให้เข้าถึงพื้นที่จัดเก็บเพื่อบันทึกรูปภาพใน Download/PowerPOS",
+        "All images are already in Download/PowerPOS." to "มีรูปภาพทั้งหมดใน Download/PowerPOS แล้ว",
+        "The images could not be backed up." to "ไม่สามารถสำรองรูปภาพได้",
         "UPDATES" to "อัปเดต",
         "Installed version" to "เวอร์ชันที่ติดตั้ง",
         "Check GitHub at launch" to "ตรวจสอบ GitHub เมื่อเปิดแอป",
@@ -641,6 +648,9 @@ internal object ThaiTranslations {
         },
         Rule(Regex("""^Kitchen print failed\. Could not reach (.+)\.$""")) { m ->
             "พิมพ์ครัวไม่สำเร็จ ติดต่อ ${m.groupValues[1]} ไม่ได้"
+        },
+        Rule(Regex("""^Images backed up to Download/PowerPOS · (\d+) new files?\.$""")) { m ->
+            "สำรองรูปภาพไปยัง Download/PowerPOS แล้ว · ไฟล์ใหม่ ${m.groupValues[1]}"
         },
         Rule(Regex("""^An add-on for "(.+)" is no longer available\.$""")) { m ->
             "ส่วนเสริมสำหรับ \"${m.groupValues[1]}\" ไม่มีจำหน่ายแล้ว"
