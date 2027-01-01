@@ -264,6 +264,7 @@ fun RegisterScreen(
                     tier = state.tier,
                     currency = state.shop?.currencySymbol ?: "฿",
                     editing = line != null,
+                    qtyLocked = line?.heldAt != null,
                     onDismiss = {
                         chooserProduct = null
                         editingLineId = null

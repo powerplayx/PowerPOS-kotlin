@@ -10,7 +10,8 @@ object PreSaleBillHtml {
         val shop = bill.shop
         val symbol = shop.currencySymbol.ifBlank { "฿" }
         val logo = logoDataUri?.takeIf { it.isNotBlank() }
-        val itemCount = Totals.itemCount(bill.lines)
+        val lines = CartEngine.groupedBillLines(bill.lines)
+        val itemCount = Totals.itemCount(lines)
 
         return buildString {
             appendLine("<!DOCTYPE html>")
@@ -88,7 +89,7 @@ object PreSaleBillHtml {
             appendLine("    </table>")
             appendLine("    <div class=\"rule\"></div>")
             appendLine("    <table class=\"items\">")
-            for (line in bill.lines) {
+            for (line in lines) {
                 appendLine("      <tbody class=\"item\">")
                 appendLine("        <tr><td colspan=\"2\" class=\"item-name\">${multiline(line.product.description)}</td></tr>")
                 line.options.forEach { option ->

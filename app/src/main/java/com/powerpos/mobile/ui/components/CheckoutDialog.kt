@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.PreSaleBill
 import com.powerpos.mobile.domain.PromptPay
@@ -67,6 +68,7 @@ fun CheckoutDialog(
 ) {
     val currency = state.shop?.currencySymbol ?: "฿"
     val totals = state.cartTotals
+    val billLines = CartEngine.groupedBillLines(state.cart)
     var method by remember { mutableStateOf("cash") }
     var paidText by remember { mutableStateOf(Money.inputMoney(totals.total)) }
     var note by remember { mutableStateOf("") }
@@ -161,7 +163,7 @@ fun CheckoutDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(6.dp))
-                    state.cart.forEach { line ->
+                    billLines.forEach { line ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -222,7 +224,7 @@ fun CheckoutDialog(
                                 shop = state.shop ?: Shop(),
                                 cashierName = state.user?.fullName.orEmpty(),
                                 priceTier = state.tier,
-                                lines = state.cart,
+                                lines = billLines,
                                 totals = totals,
                                 createdAt = PreSaleBill.timestamp(),
                             )

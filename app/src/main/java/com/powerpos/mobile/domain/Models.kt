@@ -119,6 +119,7 @@ data class CartLine(
     val qty: Double,
     val options: List<OptionSnapshot> = emptyList(),
     val orderedAt: Long = System.currentTimeMillis(),
+    val heldAt: String? = null,
 ) {
     fun basePrice(tier: Int): Double = product.priceForTier(tier)
     fun optionsTotal(): Double = Money.round2(options.sumOf { it.price })

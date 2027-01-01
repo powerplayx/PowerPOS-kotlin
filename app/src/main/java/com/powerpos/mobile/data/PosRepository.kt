@@ -1370,6 +1370,7 @@ class PosRepository(
         heldAt: String,
     ): PendingBill {
         require(lines.isNotEmpty()) { "Add at least one product before holding." }
+        require(lines.none { it.qty <= 0.0 }) { "Fix negative quantities before holding." }
         require(lines.size <= CartEngine.MAX_LINES) { "A bill can hold at most ${CartEngine.MAX_LINES} lines." }
         require(countPending(shopId) < 50) { "You have 50 pending bills. Resume or delete one first." }
         val normalizedTier = tier.coerceIn(1, 3)
@@ -1491,7 +1492,14 @@ class PosRepository(
                     val live = activeOptions[product.id].orEmpty().first { it.id == selected.id }
                     OptionSnapshot(live.id, live.name, Money.round2(live.price))
                 }
-                lines = CartEngine.add(lines, product, current, item.qty, item.orderedAt)
+                lines = CartEngine.add(
+                    lines,
+                    product,
+                    current,
+                    item.qty,
+                    item.orderedAt,
+                    heldAt = held.createdAt,
+                )
             }
             db.delete("pending_bills", "id = ? AND shop_id = ?", arrayOf(id.toString(), shopId.toString()))
             db.setTransactionSuccessful()
@@ -1529,27 +1537,35 @@ class PosRepository(
         val payMethod = method.trim().lowercase(Locale.US).ifEmpty { "cash" }
         require(payMethod in setOf("cash", "card", "qr", "transfer", "other")) { "Choose a valid payment method." }
 
-        val pricedLines = mutableListOf<CartLine>()
-        val requestedByProduct = mutableMapOf<Long, Double>()
-        var subtotal = 0.0
+        val validatedLines = mutableListOf<CartLine>()
         for (line in lines) {
             val qty = Money.round3(line.qty)
-            require(qty > 0) { "A quantity must be greater than zero." }
+            require(kotlin.math.abs(qty) <= CartEngine.MAX_QTY) { "Quantity cannot exceed 100,000." }
             val product = getProduct(line.product.id)?.takeIf { it.active }
                 ?: throw IllegalArgumentException("One of the products is no longer available.")
-            val requestedTotal = Money.round3((requestedByProduct[product.id] ?: 0.0) + qty)
-            if (!shop.allowNegativeStock && requestedTotal > product.qty + 0.0005) {
+            val options = currentSelection(product, line.optionIds)
+            validatedLines += line.copy(product = product, qty = qty, options = options)
+        }
+        // A held correction is allowed to be negative, but the grouped sale
+        // quantity must be non-negative and zero groups are dropped.
+        val pricedLines = CartEngine.groupedBillLines(validatedLines)
+        require(pricedLines.none { it.qty < 0.0 }) {
+            "A quantity correction is larger than the original quantity."
+        }
+        require(pricedLines.isNotEmpty()) {
+            "The order does not contain any remaining items after corrections."
+        }
+        val requestedByProduct = mutableMapOf<Long, Double>()
+        for (line in pricedLines) {
+            val requestedTotal = Money.round3((requestedByProduct[line.product.id] ?: 0.0) + line.qty)
+            if (!shop.allowNegativeStock && requestedTotal > line.product.qty + 0.0005) {
                 throw IllegalArgumentException(
-                    "Only ${Money.quantityWithUnit(product.qty, product.unit)} of \"${product.description}\" remain in stock.",
+                    "Only ${Money.quantityWithUnit(line.product.qty, line.product.unit)} of \"${line.product.description}\" remain in stock.",
                 )
             }
-            requestedByProduct[product.id] = requestedTotal
-            val options = currentSelection(product, line.optionIds)
-            val priced = line.copy(product = product, qty = qty, options = options)
-            subtotal += priced.lineTotal(normalizedTier)
-            pricedLines += priced
+            requestedByProduct[line.product.id] = requestedTotal
         }
-        subtotal = Money.round2(subtotal)
+        val subtotal = Money.round2(pricedLines.sumOf { it.lineTotal(normalizedTier) })
         val finalDiscount = Money.round2(discount.coerceAtLeast(0.0))
         require(finalDiscount <= subtotal) { "The discount cannot be greater than the subtotal." }
         val totals = Totals.compute(subtotal, finalDiscount, shop.serviceChargePercent, shop.vatPercent)

@@ -355,17 +355,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         try {
             _state.update { current ->
                 var changed = CartEngine.changeOptions(current.cart, lineId, options)
-                if (qty != null) {
-                    val key = CartEngine.selectionKey(line.product.id, options.map { it.id })
-                    val target = changed.firstOrNull { it.comboKey == key }
-                    if (target != null) {
-                        // When the edited line merges into another line, keep the other
-                        // line's quantity and replace only this line's contribution.
-                        val desired = if (target.lineId == lineId) qty
-                        else Money.round3(target.qty - line.qty + qty)
-                        changed = CartEngine.setQuantity(changed, target.lineId, desired)
-                    }
-                }
+                if (qty != null) changed = CartEngine.setQuantity(changed, lineId, qty)
                 current.copy(cart = changed, kitchenMessage = null)
             }
         } catch (exception: IllegalArgumentException) {
@@ -390,6 +380,17 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun setQuantity(lineId: String, qty: Double) {
         _state.update { it.copy(cart = CartEngine.setQuantity(it.cart, lineId, qty), kitchenMessage = null) }
         clampDiscount()
+    }
+
+    fun adjustHeldQuantity(lineId: String, delta: Double) {
+        try {
+            _state.update {
+                it.copy(cart = CartEngine.adjustHeldQuantity(it.cart, lineId, delta), kitchenMessage = null)
+            }
+            clampDiscount()
+        } catch (exception: IllegalArgumentException) {
+            _events.tryEmit(exception.message ?: "The quantity could not be changed.")
+        }
     }
 
     fun removeLine(lineId: String) {
@@ -429,6 +430,10 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value
         val user = current.user ?: return
         val shop = current.shop ?: return
+        if (current.cart.any { it.qty <= 0.0 }) {
+            _events.tryEmit("Fix negative quantities before holding.")
+            return
+        }
         viewModelScope.launch {
             try {
                 val bill = withContext(Dispatchers.IO) {
@@ -446,19 +451,33 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resumePending(id: Long) {
-        val shop = _state.value.shop ?: return
+        val current = _state.value
+        val shop = current.shop ?: return
+        val pendingBill = current.pending.firstOrNull { it.id == id }
+        if (pendingBill != null && current.cart.size + pendingBill.items.size > CartEngine.MAX_LINES) {
+            _events.tryEmit("A sale can contain at most ${CartEngine.MAX_LINES} lines.")
+            return
+        }
         viewModelScope.launch {
             try {
                 val (bill, lines) = withContext(Dispatchers.IO) { repo.resumePending(shop.id, id) }
                 _state.update {
-                    it.copy(
-                        cart = lines,
-                        tier = bill.priceTier,
-                        discount = bill.discount,
-                        activeOrderNote = bill.note,
-                        kitchenMessage = null,
-                        section = MainSection.REGISTER,
-                    )
+                    if (it.cart.isEmpty()) {
+                        it.copy(
+                            cart = lines,
+                            tier = bill.priceTier,
+                            discount = bill.discount,
+                            activeOrderNote = bill.note,
+                            kitchenMessage = null,
+                            section = MainSection.REGISTER,
+                        )
+                    } else {
+                        it.copy(
+                            cart = it.cart + lines,
+                            kitchenMessage = null,
+                            section = MainSection.REGISTER,
+                        )
+                    }
                 }
                 _events.tryEmit("Pending bill resumed.")
                 refreshData()

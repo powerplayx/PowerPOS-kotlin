@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Print
@@ -49,10 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.PriceTier
@@ -82,8 +86,22 @@ fun CartPanel(
     var showDiscount by remember { mutableStateOf(false) }
     var showClear by remember { mutableStateOf(false) }
     var quantityLine by remember { mutableStateOf<CartLine?>(null) }
+    var cartMessage by remember(state.cart) { mutableStateOf<String?>(null) }
     val itemCount = Totals.itemCount(state.cart)
     val canDiscount = state.user?.canDiscount == true
+    val hasNegativeNetQty = CartEngine.hasNegativeNetQty(state.cart)
+    val billLines = CartEngine.groupedBillLines(state.cart)
+    val rows = cartDisplayRows(state.cart)
+    val decreaseLine: (CartLine) -> Unit = { line ->
+        if (line.heldAt != null) {
+            viewModel.adjustHeldQuantity(line.lineId, -1.0)
+        } else if (line.qty > 1.0) {
+            viewModel.setQuantity(line.lineId, line.qty - 1.0)
+        }
+    }
+    val increaseLine: (CartLine) -> Unit = { line ->
+        if (line.heldAt == null) viewModel.setQuantity(line.lineId, line.qty + 1.0)
+    }
 
     Column(modifier = if (sheetMode) modifier.verticalScroll(rememberScrollState()) else modifier) {
         Row(
@@ -150,7 +168,7 @@ fun CartPanel(
         if (state.cart.isEmpty()) {
             EmptyState(
                 title = "Start the order",
-                body = "Tap a product to add it. Each add-on combination becomes its own line.",
+                body = "Tap a product to add it. Each add becomes its own line; the final bill groups matching items.",
                 icon = { Icon(Icons.Outlined.ShoppingBag, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                 compact = true,
                 modifier = if (sheetMode) Modifier.fillMaxWidth() else Modifier.weight(1f),
@@ -165,19 +183,23 @@ fun CartPanel(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    state.cart.forEach { line ->
-                        CartLineCard(
-                            line = line,
-                            state = state,
-                            currency = currency,
-                            onEditAddOns = { onEditAddOns(line) },
-                            onQuantityTap = { quantityLine = line },
-                            onDecrease = {
-                                if (line.qty > 1.0) viewModel.setQuantity(line.lineId, line.qty - 1.0)
-                            },
-                            onIncrease = { viewModel.setQuantity(line.lineId, line.qty + 1.0) },
-                            onRemove = { viewModel.removeLine(line.lineId) },
-                        )
+                    rows.forEach { row ->
+                        when (row) {
+                            is CartDisplayRow.HeldHeader -> HeldBillHeader(row.heldAt)
+                            is CartDisplayRow.Line -> {
+                                val line = row.line
+                                CartLineCard(
+                                    line = line,
+                                    state = state,
+                                    currency = currency,
+                                    onEditAddOns = { onEditAddOns(line) },
+                                    onQuantityTap = { quantityLine = line },
+                                    onDecrease = { decreaseLine(line) },
+                                    onIncrease = { increaseLine(line) },
+                                    onRemove = { viewModel.removeLine(line.lineId) },
+                                )
+                            }
+                        }
                     }
                 }
             } else {
@@ -188,19 +210,31 @@ fun CartPanel(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(state.cart, key = { it.lineId }) { line ->
-                        CartLineCard(
-                            line = line,
-                            state = state,
-                            currency = currency,
-                            onEditAddOns = { onEditAddOns(line) },
-                            onQuantityTap = { quantityLine = line },
-                            onDecrease = {
-                                if (line.qty > 1.0) viewModel.setQuantity(line.lineId, line.qty - 1.0)
-                            },
-                            onIncrease = { viewModel.setQuantity(line.lineId, line.qty + 1.0) },
-                            onRemove = { viewModel.removeLine(line.lineId) },
-                        )
+                    itemsIndexed(
+                        rows,
+                        key = { index, row ->
+                            when (row) {
+                                is CartDisplayRow.HeldHeader -> "held-header-$index"
+                                is CartDisplayRow.Line -> row.line.lineId
+                            }
+                        },
+                    ) { _, row ->
+                        when (row) {
+                            is CartDisplayRow.HeldHeader -> HeldBillHeader(row.heldAt)
+                            is CartDisplayRow.Line -> {
+                                val line = row.line
+                                CartLineCard(
+                                    line = line,
+                                    state = state,
+                                    currency = currency,
+                                    onEditAddOns = { onEditAddOns(line) },
+                                    onQuantityTap = { quantityLine = line },
+                                    onDecrease = { decreaseLine(line) },
+                                    onIncrease = { increaseLine(line) },
+                                    onRemove = { viewModel.removeLine(line.lineId) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -270,6 +304,14 @@ fun CartPanel(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
                 SummaryRow("Total", Money.money(totals.total, currency), emphasized = true)
+                cartMessage?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 if (state.shop?.kitchenPrinterEnabled == true) {
                     OutlinedButton(
@@ -304,7 +346,14 @@ fun CartPanel(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { showHold = true },
+                        onClick = {
+                            if (state.cart.any { it.qty <= 0.0 }) {
+                                cartMessage = "Fix negative quantities before holding."
+                            } else {
+                                cartMessage = null
+                                showHold = true
+                            }
+                        },
                         enabled = state.cart.isNotEmpty(),
                         modifier = Modifier
                             .weight(1f)
@@ -316,7 +365,18 @@ fun CartPanel(
                         Text("Hold")
                     }
                     Button(
-                        onClick = onCharge,
+                        onClick = {
+                            when {
+                                hasNegativeNetQty -> cartMessage =
+                                    "A quantity correction is larger than the original quantity."
+                                billLines.isEmpty() -> cartMessage =
+                                    "The order does not contain any remaining items after corrections."
+                                else -> {
+                                    cartMessage = null
+                                    onCharge()
+                                }
+                            }
+                        },
                         enabled = state.cart.isNotEmpty(),
                         modifier = Modifier
                             .weight(1.45f)
@@ -388,6 +448,47 @@ fun CartPanel(
     }
 }
 
+private sealed interface CartDisplayRow {
+    data class HeldHeader(val heldAt: String) : CartDisplayRow
+    data class Line(val line: CartLine) : CartDisplayRow
+}
+
+private fun cartDisplayRows(lines: List<CartLine>): List<CartDisplayRow> {
+    val rows = mutableListOf<CartDisplayRow>()
+    var previousHeldAt: String? = null
+    for (line in lines) {
+        val heldAt = line.heldAt
+        if (heldAt != null && heldAt != previousHeldAt) rows += CartDisplayRow.HeldHeader(heldAt)
+        rows += CartDisplayRow.Line(line)
+        previousHeldAt = heldAt
+    }
+    return rows
+}
+
+@Composable
+private fun HeldBillHeader(heldAt: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Outlined.Lock,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            "Held bill · $heldAt",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
 @Composable
 private fun CartLineCard(
     line: CartLine,
@@ -400,10 +501,19 @@ private fun CartLineCard(
     onRemove: () -> Unit,
 ) {
     val canEditAddOns = (state.activeOptions[line.product.id]?.isNotEmpty() == true) || line.options.isNotEmpty()
+    val held = line.heldAt != null
+    val negative = line.qty < 0.0
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = if (negative) {
+            lerp(MaterialTheme.colorScheme.surfaceVariant, Color(0xFFFF6B6B), 0.24f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        border = BorderStroke(
+            1.dp,
+            if (negative) Color(0xFFE57373) else MaterialTheme.colorScheme.outlineVariant,
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(modifier = Modifier.padding(10.dp)) {
@@ -445,6 +555,7 @@ private fun CartLineCard(
                         Text(
                             Money.money(line.lineTotal(state.tier), currency),
                             style = MaterialTheme.typography.titleMedium,
+                            color = if (negative) MaterialTheme.colorScheme.error else Color.Unspecified,
                         )
                         Text(
                             "${Money.money(line.unitPrice(state.tier), currency)} each",
@@ -463,19 +574,25 @@ private fun CartLineCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = onDecrease,
-                                enabled = line.qty > 1.0,
+                                enabled = if (held) line.qty > -CartEngine.MAX_QTY else line.qty > 1.0,
                                 modifier = Modifier.size(34.dp),
                             ) { Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(16.dp)) }
                             Text(
                                 Money.quantity(line.qty),
                                 style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable(onClick = onQuantityTap)
-                                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                                color = if (negative) MaterialTheme.colorScheme.error else Color.Unspecified,
+                                modifier = if (held) {
+                                    Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                } else {
+                                    Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable(onClick = onQuantityTap)
+                                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                                },
                             )
                             IconButton(
                                 onClick = onIncrease,
+                                enabled = !held,
                                 modifier = Modifier.size(34.dp),
                             ) { Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(16.dp)) }
                         }

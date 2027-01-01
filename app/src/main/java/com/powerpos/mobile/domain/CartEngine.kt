@@ -1,8 +1,8 @@
 package com.powerpos.mobile.domain
 
 /**
- * Pure cart rules. A product with different add-on combinations is represented
- * by separate lines, mirroring PowerPOS-online's `productId:optionIds` item key.
+ * Pure cart rules. Every add is its own cart line; only the final sale bill
+ * groups identical product + add-on combinations.
  */
 object CartEngine {
     const val MAX_LINES = 100
@@ -21,8 +21,8 @@ object CartEngine {
             .map { OptionSnapshot(it.id, it.name, Money.round2(it.price)) }
 
     /**
-     * Adds [qty] of a product + option combination. The same combination
-     * increments the existing line; a different combination creates a new line.
+     * Adds [qty] as a new cart line. Identical combinations stay separate until
+     * the final bill is grouped. [heldAt] marks a line restored from a held bill.
      */
     fun add(
         lines: List<CartLine>,
@@ -30,29 +30,26 @@ object CartEngine {
         options: List<OptionSnapshot>,
         qty: Double = 1.0,
         now: Long = System.currentTimeMillis(),
+        heldAt: String? = null,
     ): List<CartLine> {
-        require(qty > 0 && qty <= MAX_QTY) { "Quantity must be greater than zero." }
         val cleanQty = Money.round3(qty)
+        require(cleanQty in -MAX_QTY..MAX_QTY) { "Quantity cannot exceed 100,000." }
+        require(if (heldAt != null) cleanQty != 0.0 else cleanQty > 0) { "Quantity must be greater than zero." }
         val snapshots = options.distinctBy { it.id }.sortedBy { it.id }
-        val key = selectionKey(product.id, snapshots.map { it.id })
-        val existing = lines.indexOfFirst { it.comboKey == key }
-        if (existing >= 0) {
-            val current = lines[existing]
-            val combined = Money.round3(current.qty + cleanQty)
-            require(combined <= MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
-            return lines.toMutableList().also {
-                it[existing] = current.copy(
-                    qty = combined,
-                    options = snapshots,
-                    orderedAt = minOf(current.orderedAt, now),
-                )
-            }
-        }
         require(lines.size < MAX_LINES) { "A sale can contain at most $MAX_LINES lines." }
-        return lines + CartLine(product = product, qty = cleanQty, options = snapshots, orderedAt = now)
+        return lines + CartLine(
+            product = product,
+            qty = cleanQty,
+            options = snapshots,
+            orderedAt = now,
+            heldAt = heldAt,
+        )
     }
 
     fun setQuantity(lines: List<CartLine>, lineId: String, qty: Double): List<CartLine> {
+        val line = lines.firstOrNull { it.lineId == lineId } ?: return lines
+        // Held lines are read-only for quantity except for the minus correction.
+        if (line.heldAt != null) return lines
         if (qty <= 0) return remove(lines, lineId)
         require(qty <= MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
         return lines.map {
@@ -60,13 +57,22 @@ object CartEngine {
         }
     }
 
+    /**
+     * Decreases a held line one step at a time. It may pass below zero so the
+     * cashier can create a correction line; checkout validates net groups.
+     */
+    fun adjustHeldQuantity(lines: List<CartLine>, lineId: String, delta: Double): List<CartLine> {
+        val line = lines.firstOrNull { it.lineId == lineId } ?: return lines
+        if (line.heldAt == null || delta >= 0.0) return lines
+        val next = Money.round3(line.qty + delta)
+        require(next >= -MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
+        return lines.map { if (it.lineId == lineId) it.copy(qty = next) else it }
+    }
+
     fun remove(lines: List<CartLine>, lineId: String): List<CartLine> =
         lines.filterNot { it.lineId == lineId }
 
-    /**
-     * Changes one line's add-ons. If that produces the same combination as
-     * another line, the quantities are merged into that line.
-     */
+    /** Changes one line's add-ons without merging it into another cart line. */
     fun changeOptions(
         lines: List<CartLine>,
         lineId: String,
@@ -74,23 +80,7 @@ object CartEngine {
     ): List<CartLine> {
         val line = lines.firstOrNull { it.lineId == lineId } ?: return lines
         val snapshots = options.distinctBy { it.id }.sortedBy { it.id }
-        val newKey = selectionKey(line.product.id, snapshots.map { it.id })
-        val other = lines.firstOrNull { it.lineId != lineId && it.comboKey == newKey }
-        if (other == null) {
-            return lines.map { if (it.lineId == lineId) it.copy(options = snapshots) else it }
-        }
-        val base = lines.filterNot { it.lineId == lineId }
-        val qty = Money.round3(line.qty + other.qty)
-        require(qty <= MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
-        return base.map {
-            if (it.lineId == other.lineId) {
-                it.copy(
-                    qty = qty,
-                    options = snapshots,
-                    orderedAt = minOf(it.orderedAt, line.orderedAt),
-                )
-            } else it
-        }
+        return lines.map { if (it.lineId == lineId) it.copy(options = snapshots) else it }
     }
 
     fun clear(): List<CartLine> = emptyList()
@@ -115,21 +105,31 @@ object CartEngine {
                     )
                 OptionSnapshot(live.id, live.name, Money.round2(live.price))
             }
-            val key = selectionKey(line.product.id, refreshed.map { it.id })
-            val duplicate = result.indexOfFirst { it.comboKey == key }
-            if (duplicate >= 0) {
-                val previous = result[duplicate]
-                result[duplicate] = previous.copy(
-                    qty = Money.round3(previous.qty + line.qty),
-                    options = refreshed,
-                    orderedAt = minOf(previous.orderedAt, line.orderedAt),
-                )
-            } else {
-                result += line.copy(options = refreshed)
-            }
+            result += line.copy(options = refreshed)
         }
         return result
     }
+
+    /**
+     * Groups identical product + add-on combinations for the payment summary,
+     * pre-sale bill and completed sale. Cart lines remain separate. Zero groups
+     * are dropped; negative groups remain for validation.
+     */
+    fun groupedBillLines(lines: List<CartLine>): List<CartLine> {
+        val grouped = linkedMapOf<String, CartLine>()
+        for (line in lines) {
+            val existing = grouped[line.comboKey]
+            grouped[line.comboKey] = if (existing == null) {
+                line.copy(qty = Money.round3(line.qty))
+            } else {
+                existing.copy(qty = Money.round3(existing.qty + line.qty))
+            }
+        }
+        return grouped.values.filter { kotlin.math.abs(it.qty) > 0.0005 }
+    }
+
+    fun hasNegativeNetQty(lines: List<CartLine>): Boolean =
+        groupedBillLines(lines).any { it.qty < 0.0 }
 }
 
 /** Validation shared by the product editor and repository. */

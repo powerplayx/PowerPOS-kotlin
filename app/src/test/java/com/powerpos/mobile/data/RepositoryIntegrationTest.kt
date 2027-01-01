@@ -89,6 +89,7 @@ class RepositoryIntegrationTest {
         val (resumedBill, resumedCart) = repo.resumePending(shop.id, pending.id)
         assertEquals("Table 4", resumedBill.note)
         assertEquals(2, resumedCart.size)
+        assertTrue(resumedCart.all { it.heldAt == held.createdAt })
         assertEquals(7.0, resumedBill.discount, 0.001)
         assertEquals(287.0, CartEngine.let { Money.round2(resumedCart.sumOf { it.lineTotal(1) }) }, 0.001)
         assertEquals(0, repo.countPending(shop.id))
@@ -324,5 +325,51 @@ class RepositoryIntegrationTest {
         val pending = repo.getPendingBills(shop.id)
         assertEquals(listOf(1, 3), pending.map { it.runNumber }.sorted())
         assertEquals("", pending.first { it.runNumber == 3 }.note)
+    }
+
+    @Test
+    fun checkoutGroupsMatchingLinesAndRejectsNegativeNetCorrections() {
+        val app = ApplicationProvider.getApplicationContext<PowerPosApp>()
+        app.deleteDatabase(PosRepository.DB_NAME)
+        File(app.filesDir, "products").deleteRecursively()
+        File(app.filesDir, "shop").deleteRecursively()
+        val repo = PosRepository(app)
+        repo.initialize()
+
+        val shop = repo.getShop()!!
+        val admin = repo.authenticate("admin", "admin123")!!
+        val padThai = repo.getProducts(shop.id).first { it.description == "Pad Thai" }
+        var lines = CartEngine.add(emptyList(), padThai, emptyList())
+        lines = CartEngine.add(lines, padThai, emptyList(), heldAt = "2027-01-01 23:00:00")
+        lines = CartEngine.adjustHeldQuantity(lines, lines.last().lineId, -2.0)
+        lines = CartEngine.add(lines, padThai, emptyList(), qty = 2.0)
+        assertEquals(3, lines.size)
+        assertEquals(-1.0, lines[1].qty, 0.001)
+
+        val stockBefore = repo.getProduct(padThai.id)!!.qty
+        val sale = repo.checkout(admin.id, 1, lines, 0.0, "cash", 10_000.0, "")
+        assertEquals(1, sale.lines.size)
+        assertEquals(2.0, sale.lines.single().qty, 0.001)
+        assertEquals(2.0 * padThai.price1, sale.subtotal, 0.001)
+        assertEquals(stockBefore - 2.0, repo.getProduct(padThai.id)!!.qty, 0.001)
+
+        var negative = CartEngine.add(emptyList(), padThai, emptyList(), heldAt = "2027-01-01 23:01:00")
+        negative = CartEngine.adjustHeldQuantity(negative, negative.single().lineId, -2.0)
+        val salesBefore = repo.getRecentSales(shop.id).size
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            repo.checkout(admin.id, 1, negative, 0.0, "cash", 10_000.0, "")
+        }
+        assertTrue(error.message!!.contains("quantity correction"))
+        assertEquals(salesBefore, repo.getRecentSales(shop.id).size)
+        assertEquals(stockBefore - 2.0, repo.getProduct(padThai.id)!!.qty, 0.001)
+
+        var zero = CartEngine.add(emptyList(), padThai, emptyList())
+        zero = CartEngine.add(zero, padThai, emptyList(), heldAt = "2027-01-01 23:02:00")
+        zero = CartEngine.adjustHeldQuantity(zero, zero.last().lineId, -2.0)
+        val emptyError = assertThrows(IllegalArgumentException::class.java) {
+            repo.checkout(admin.id, 1, zero, 0.0, "cash", 10_000.0, "")
+        }
+        assertTrue(emptyError.message!!.contains("remaining items"))
+        assertEquals(salesBefore, repo.getRecentSales(shop.id).size)
     }
 }

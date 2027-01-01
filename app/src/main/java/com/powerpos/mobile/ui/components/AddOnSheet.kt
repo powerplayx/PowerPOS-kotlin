@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.RestaurantMenu
 import androidx.compose.material.icons.outlined.Tune
@@ -65,15 +66,16 @@ fun AddOnSheet(
     tier: Int,
     currency: String,
     editing: Boolean,
+    qtyLocked: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (List<Long>, Double) -> Unit,
 ) {
     var selected by remember { mutableStateOf(initialOptionIds.toSet()) }
-    var qty by remember { mutableStateOf(initialQty.coerceAtLeast(1.0)) }
+    var qty by remember { mutableStateOf(if (qtyLocked) initialQty else initialQty.coerceAtLeast(1.0)) }
     val optionsTotal = Money.round2(options.filter { it.id in selected }.sumOf { it.price })
     val basePrice = product.priceForTier(tier)
     val unitPrice = Money.round2(basePrice + optionsTotal)
-    val canConfirm = qty > 0
+    val canConfirm = qtyLocked || qty > 0
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -200,24 +202,37 @@ fun AddOnSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
+                if (qtyLocked) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { qty = Money.quantity(qty - 1).replace(",", "").toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0 },
-                            enabled = qty > 1.0,
-                            modifier = Modifier.size(40.dp),
-                        ) { Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(18.dp)) }
-                        Text(
-                            Money.quantity(qty),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(horizontal = 6.dp),
+                        Icon(
+                            Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
                         )
-                        IconButton(onClick = { qty += 1.0 }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(Money.quantity(qty), style = MaterialTheme.typography.titleMedium)
+                    }
+                } else {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { qty = Money.quantity(qty - 1).replace(",", "").toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0 },
+                                enabled = qty > 1.0,
+                                modifier = Modifier.size(40.dp),
+                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(18.dp)) }
+                            Text(
+                                Money.quantity(qty),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                            IconButton(onClick = { qty += 1.0 }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

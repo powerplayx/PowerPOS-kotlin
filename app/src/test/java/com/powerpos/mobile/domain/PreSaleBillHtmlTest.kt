@@ -124,6 +124,37 @@ class PreSaleBillHtmlTest {
     }
 
     @Test
+    fun groupsMatchingProductAndAddOnsAndDropsOffsettingLines() {
+        val product = Product(id = 1, description = "Pad Thai", unit = "plate", price1 = 100.0)
+        val held = CartLine(
+            lineId = "held",
+            product = product,
+            qty = -1.0,
+            orderedAt = 1L,
+            heldAt = "2027-01-01 23:00:00",
+        )
+        val lines = listOf(
+            CartLine(lineId = "one", product = product, qty = 1.0, orderedAt = 0L),
+            held,
+            CartLine(lineId = "two", product = product, qty = 2.0, orderedAt = 2L),
+        )
+        val bill = PreSaleBill(
+            shop = shop(),
+            cashierName = "Nok",
+            priceTier = 1,
+            lines = lines,
+            totals = Totals.compute(200.0, 0.0, 0.0, 0.0),
+            createdAt = "Jan 1, 2027 · 23:00",
+        )
+        val html = PreSaleBillHtml.document(bill)
+
+        assertEquals(1, Regex("class=\"item-name\">Pad Thai").findAll(html).count())
+        assertTrue(html.contains("<td class=\"qty\">2 x ฿100.00</td>"))
+        assertTrue(html.contains("<td class=\"label\">Items:</td><td class=\"value\">2</td>"))
+        assertFalse(html.contains("-1 x"))
+    }
+
+    @Test
     fun escapesShopProductAndAddOnTextAndEmbedsAnOptionalLogo() {
         val html = PreSaleBillHtml.document(
             bill(
