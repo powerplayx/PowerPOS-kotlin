@@ -69,6 +69,24 @@ class AddOnDomainTest {
         assertNotEquals(heldAgain[3].lineId, heldAgain[4].lineId)
     }
 
+    @Test fun repeatedAddsTargetTheMergedNewLineNotAHeldCopy() {
+        var lines = CartEngine.add(
+            emptyList(),
+            product,
+            emptyList(),
+            qty = 2.0,
+            heldAt = "2027-01-01 23:00:00",
+        )
+        lines = CartEngine.add(lines, product, emptyList(), qty = 2.0)
+        val newLine = lines.single { it.heldAt == null }
+        assertEquals(newLine.lineId, CartEngine.newLineId(lines, product.id, emptyList()))
+        assertNotEquals(lines.first().lineId, newLine.lineId)
+
+        lines = CartEngine.add(lines, product, emptyList(), qty = 1.0)
+        assertEquals(newLine.lineId, CartEngine.newLineId(lines, product.id, emptyList()))
+        assertEquals(3.0, lines.last().qty, 0.001)
+    }
+
     @Test fun changingNewOptionsMergesIntoTheMatchingNewLine() {
         var lines = CartEngine.add(emptyList(), product, emptyList())
         lines = CartEngine.add(lines, product, CartEngine.snapshot(listOf(honey)))

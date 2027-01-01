@@ -14,6 +14,18 @@ object CartEngine {
     fun selectionKey(productId: Long, optionIds: Collection<Long>): String =
         "$productId:${optionIds.distinct().sorted().joinToString(",")}"
 
+    /** The editable new row that [add] would update for this product + option set. */
+    fun newLineId(
+        lines: List<CartLine>,
+        productId: Long,
+        optionIds: Collection<Long>,
+    ): String? {
+        val key = selectionKey(productId, optionIds)
+        return lines.firstOrNull {
+            it.heldAt == null && !it.voided && it.comboKey == key
+        }?.lineId
+    }
+
     /** Snapshots only active options and always sorts them by id for a stable key. */
     fun snapshot(options: List<ProductOption>): List<OptionSnapshot> =
         options.filter { it.active && it.id > 0 }

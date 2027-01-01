@@ -103,6 +103,8 @@ data class AppUiState(
     val stats: DayStats = DayStats(),
     val section: MainSection = MainSection.REGISTER,
     val cart: List<CartLine> = emptyList(),
+    val lastAddedLineId: String? = null,
+    val lastAddNonce: Long = 0L,
     val tier: Int = 1,
     val discount: Double = 0.0,
     val activeOrderNote: String = "",
@@ -339,7 +341,16 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         try {
-            _state.update { it.copy(cart = CartEngine.add(it.cart, product, options, qty), kitchenMessage = null) }
+            _state.update { current ->
+                val updated = CartEngine.add(current.cart, product, options, qty)
+                val targetId = CartEngine.newLineId(updated, product.id, options.map { it.id })
+                current.copy(
+                    cart = updated,
+                    lastAddedLineId = targetId,
+                    lastAddNonce = current.lastAddNonce + 1L,
+                    kitchenMessage = null,
+                )
+            }
         } catch (exception: IllegalArgumentException) {
             _events.tryEmit(exception.message ?: "The item could not be added.")
         }
@@ -403,7 +414,15 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearCart() {
-        _state.update { it.copy(cart = emptyList(), discount = 0.0, activeOrderNote = "", kitchenMessage = null) }
+        _state.update {
+            it.copy(
+                cart = emptyList(),
+                lastAddedLineId = null,
+                discount = 0.0,
+                activeOrderNote = "",
+                kitchenMessage = null,
+            )
+        }
     }
 
     fun setTier(tier: Int) {

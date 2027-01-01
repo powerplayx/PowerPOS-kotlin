@@ -1,6 +1,7 @@
 package com.powerpos.mobile.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,10 +47,12 @@ import androidx.compose.material3.Surface
 import com.powerpos.mobile.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +77,7 @@ import com.powerpos.mobile.ui.theme.BrandSoft
  * The current order. Used both as a fixed tablet panel and inside the phone
  * cart sheet, so the add-on-aware line rendering stays identical everywhere.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CartPanel(
     state: AppUiState,
@@ -93,6 +100,9 @@ fun CartPanel(
     val hasNegativeNetQty = CartEngine.hasNegativeNetQty(state.cart)
     val billLines = CartEngine.groupedBillLines(state.cart)
     val rows = cartDisplayRows(state.cart)
+    val sheetScrollState = rememberScrollState()
+    val listState = rememberLazyListState()
+    val revealRequester = remember { BringIntoViewRequester() }
     val decreaseLine: (CartLine) -> Unit = { line ->
         if (line.heldAt == null && line.qty > -CartEngine.MAX_QTY) {
             viewModel.setQuantity(line.lineId, line.qty - 1.0)
@@ -105,7 +115,27 @@ fun CartPanel(
     }
     val voidHeldLine: (CartLine) -> Unit = { line -> viewModel.voidHeldLine(line.lineId) }
 
-    Column(modifier = if (sheetMode) modifier.verticalScroll(rememberScrollState()) else modifier) {
+    LaunchedEffect(state.lastAddNonce, state.lastAddedLineId, sheetMode) {
+        val targetId = state.lastAddedLineId ?: return@LaunchedEffect
+        if (state.lastAddNonce == 0L) return@LaunchedEffect
+        val targetIndex = cartRevealIndex(rows, targetId)
+        if (targetIndex < 0) return@LaunchedEffect
+        withFrameNanos { }
+        if (sheetMode) {
+            while (sheetScrollState.maxValue == 0) withFrameNanos { }
+            revealRequester.bringIntoView()
+        } else {
+            while (listState.layoutInfo.totalItemsCount < rows.size) withFrameNanos { }
+            val layout = listState.layoutInfo
+            val visible = layout.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            val fullyVisible = visible != null &&
+                visible.offset >= 0 &&
+                visible.offset + visible.size <= layout.viewportEndOffset
+            if (!fullyVisible) listState.animateScrollToItem(targetIndex)
+        }
+    }
+
+    Column(modifier = if (sheetMode) modifier.verticalScroll(sheetScrollState) else modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -194,6 +224,11 @@ fun CartPanel(
                                     line = line,
                                     state = state,
                                     currency = currency,
+                                    modifier = if (line.lineId == state.lastAddedLineId) {
+                                        Modifier.bringIntoViewRequester(revealRequester)
+                                    } else {
+                                        Modifier
+                                    },
                                     onEditAddOns = { onEditAddOns(line) },
                                     onQuantityTap = { quantityLine = line },
                                     onDecrease = { decreaseLine(line) },
@@ -207,6 +242,7 @@ fun CartPanel(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -230,6 +266,11 @@ fun CartPanel(
                                     line = line,
                                     state = state,
                                     currency = currency,
+                                    modifier = if (line.lineId == state.lastAddedLineId) {
+                                        Modifier.bringIntoViewRequester(revealRequester)
+                                    } else {
+                                        Modifier
+                                    },
                                     onEditAddOns = { onEditAddOns(line) },
                                     onQuantityTap = { quantityLine = line },
                                     onDecrease = { decreaseLine(line) },
@@ -456,12 +497,17 @@ fun CartPanel(
     }
 }
 
-private sealed interface CartDisplayRow {
+internal sealed interface CartDisplayRow {
     data class HeldHeader(val heldAt: String) : CartDisplayRow
     data class Line(val line: CartLine) : CartDisplayRow
 }
 
-private fun cartDisplayRows(lines: List<CartLine>): List<CartDisplayRow> {
+internal fun cartRevealIndex(rows: List<CartDisplayRow>, lineId: String?): Int {
+    if (lineId == null) return -1
+    return rows.indexOfFirst { it is CartDisplayRow.Line && it.line.lineId == lineId }
+}
+
+internal fun cartDisplayRows(lines: List<CartLine>): List<CartDisplayRow> {
     val rows = mutableListOf<CartDisplayRow>()
     val heldGroups = lines
         .filter { it.heldAt != null }
@@ -510,6 +556,7 @@ private fun CartLineCard(
     onIncrease: () -> Unit,
     onRemove: () -> Unit,
     onVoidHeld: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val canEditAddOns = (state.activeOptions[line.product.id]?.isNotEmpty() == true) || line.options.isNotEmpty()
     val held = line.heldAt != null
@@ -532,7 +579,7 @@ private fun CartLineCard(
             1.dp,
             if (negative) Color(0xFFE57373) else MaterialTheme.colorScheme.outlineVariant,
         ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(modifier = Modifier.padding(10.dp)) {
             ProductImage(
