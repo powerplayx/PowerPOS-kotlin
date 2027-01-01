@@ -52,7 +52,7 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Hold and resume** — hold a bill with a short note. Add-on snapshots are stored in the held bill. Resuming validates every product and selected add-on and restores the live add-on price.
 - **Checkout** — cash, card, QR / PromptPay, bank transfer and other. PromptPay QR payloads are generated locally (EMVCo TLV + CRC-16) with ZXing; no Play Services or network is used. The repository validates products, option ids, stock and prices again before writing the sale.
 - **Stock** — checkout decrements stock, records a stock movement and keeps stock aggregation correct when the same product appears on several add-on variants in one sale.
-- **Receipts** — 80 mm thermal and A4 paper choices, preview, copy, share, and Android print / PDF. The printed receipt is a self-contained HTML5 document (structured HTML and print CSS rendered off-screen by a WebView into Android's print framework); preview, copy and share stay plain text. Receipts include the selected add-on names and prices. The paper choice is remembered.
+- **Receipts** — 80 mm thermal and A4 paper choices, preview, copy, share, and Android print / PDF. The printed receipt is a self-contained HTML5 document (structured HTML and print CSS rendered off-screen by a WebView into Android's print framework); preview, copy and share stay plain text. Receipts include the selected add-on names and prices. The paper choice is remembered. Automatic end-of-print cutting is handled by the RawBT printer profile; see [Receipt printing and auto-cut](#receipt-printing-and-auto-cut).
 - **Sales** — today’s revenue, bill count and average bill, recent receipts with an **Add-ons** marker, receipt reopen, and CSV export.
 - **Reports** — today / last 7 days / this month; revenue, items, average bill, items with add-ons and add-on item revenue; takings breakdown; daily bars, payment mix, top products and low-stock list.
 - **Products and add-ons** — search, create and edit products, prices, stock, category, photo picker, and an add-on row editor with up to 20 options per product.
@@ -62,6 +62,19 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **GitHub auto-update** — checks the latest published GitHub Release at launch (this can be switched off under Shop settings → UPDATES) and on demand with **Check now**. It shows the newer version and release notes, downloads the release APK over HTTPS with progress, validates that it belongs to this app and has a newer versionCode, then opens Android’s package installer. Android requires the user to confirm the update and allow “Install unknown apps” for PowerPOS; updates are not silent.
 - **Shop settings** — shop identity, receipt header/footer, currency, VAT, service charge, daily quota, negative-stock permission, PromptPay details, dark theme.
 - **Offline storage** — SQLite database in app-private storage; product photos copied into `filesDir/products/`. Network permission is used only by the updater.
+
+## Receipt printing and auto-cut
+
+PowerPOS sends the HTML5 receipt to Android's print framework, which produces a PDF for RawBT. RawBT's Xprinter 80 mm print service converts that PDF to ESC/POS raster data and emits the cut at the end of the job; PowerPOS does not send ESC/POS bytes itself.
+
+With RawBT 7.1.2 and the Xprinter 80 mm profile:
+
+1. RawBT → **Settings** → **Xprinter 80mm** → **MORE SETTINGS** (the ESC general profile): set **Paper cut** to **`fullCut1 - GS;V;0`**. Keep **Count of lines scrolling** at **2** for a two-line feed before the cut, or choose the feed the receipt needs.
+2. RawBT → **Settings** → **Document template**: keep **Paper cut** ticked. This adds the feed and cut at the end of the job.
+3. RawBT → **Settings** → **Advanced settings**: leave **Cut paper between pages → when printing pdf or print job** unticked. If it is ticked together with the template cut, RawBT emits both a per-page cut and an end-of-job cut, so a one-page receipt is cut twice.
+4. In PowerPOS open the receipt, choose **Print / PDF**, select **Xprinter 80mm**, and print.
+
+These are device-local RawBT settings, not PowerPOS preferences. Reapply them after reinstalling RawBT or recreating the printer profile.
 
 ## GitHub releases and in-app updates
 
@@ -183,6 +196,8 @@ On 2027-01-01 the 2.3.0 build was installed in place on all three designated dev
 On 2027-01-01 the 2.4.1 build’s English/Thai interface was verified on all three designated devices. Each was updated in place without clearing app data and checked for the TH/EN top-bar control, the language pill on the sign-in card (side-by-side on the Honor X7 and stacked on the Mi 10T Pro), and the Shop settings language chips; the UI switched immediately and the choice survived a force-stop/restart. Thai was checked on the register, login, products, categories, product editor, folder-import dialog, add-ons sheet, cart, checkout, sales, reports and settings; the devices were then returned to English. No app crashes were logged. Product, category and shop text stays as entered, and the printed receipt body remains in English.
 
 On the Xiaomi Mi 10T Pro the in-app updater found v2.4.1 and downloaded and verified the APK; after enabling “Install unknown apps” for PowerPOS (including MIUI’s security warning), the final build was installed in place with `adb install -r`. Shell input injection remained blocked, so the Mi UI was driven with an accessibility helper.
+
+On 2027-01-01 RawBT 7.1.2's Xprinter 80 mm profile was configured on all three devices for automatic end-of-job cutting. On the Honor X7, RawBT's outbound bytes for a one-page PowerPOS receipt were captured to a temporary local endpoint: with the per-page setting off, the job ended with one two-line feed (`ESC d 1 LF`) and one full cut (`GS V 0`); with it on, the same profile sent two cut sequences. The temporary capture profile was removed. The real Xprinter profile then accepted receipt prints from the Honor X7, Xiaomi Pad 5 and Mi 10T Pro, and Android's print spooler recorded each final job as completed. An earlier Honor attempt and the first Mi attempt hit the printer's transient five-second connect timeout; both completed on retry. No PowerPOS build changed and no PowerPOS crashes were logged.
 
 The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS. See [AGENTS.md](AGENTS.md).
 

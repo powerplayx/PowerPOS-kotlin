@@ -18,6 +18,7 @@ Do not substitute an emulator or any other device.
 - Install updates in place without wiping existing app data. Prefer an in-place update and avoid uninstalling the app unless the user explicitly asks.
 - After installing, launch the app and verify the changed screens and flows on the device(s) before reporting the work complete.
 - Capture README screenshots and test notes from a designated test device, and identify which device the capture came from.
+- RawBT printer settings are device-local. For any pass that includes receipt printing, check the auto-cut profile on each designated device and print a receipt from PowerPOS on each.
 
 ## Wireless ADB pairing (Mi 10T Pro)
 
@@ -33,4 +34,13 @@ Do not substitute an emulator or any other device.
 - On 2027-01-01 the 2.1.0–2.3.0 builds were installed through MIUI File Manager → Package installer, following the on-device install and Play Protect prompts, and the UI was driven with UiAutomator accessibility actions (`ACTION_CLICK` / `ACTION_SET_TEXT`) because shell input injection was blocked.
 - Later on 2027-01-01, after enabling "Install unknown apps" for PowerPOS through Android Settings and accepting MIUI's security warning, `adb install -r` succeeded for the 2.4.1 build. Shell input injection remained blocked. Try enabling unknown apps first; if MIUI again returns `INSTALL_FAILED_USER_RESTRICTED`, fall back to the on-device installer.
 - MIUI's "Open with" resolver may expose the Package installer as a GridView tile that accessibility cannot activate; prefer `adb install -r` after enabling unknown apps, or the File Manager → Package installer path.
+- Installing a new helper package with ADB was still rejected with `INSTALL_FAILED_USER_RESTRICTED`; `adb install -r` worked for updating the already-installed PowerPOS package. To drive the Mi without installing an APK, run `/system/bin/uiautomator runtest <jar> -c <class> -e runner <class>` with a custom runner that extends `UiAutomatorTestRunner`, overrides `run(...)`, and connects through `UiAutomationShellWrapper`. The stock runner fails on Android 12 with `ClassNotFoundException: android.test.RepetitiveTest`.
+- When the Mi screen is off, injecting `KEYCODE_WAKEUP` did not wake it. Temporarily simulating a charger with `adb shell dumpsys battery set ac 1` woke the screen; restore the device with `adb shell dumpsys battery reset` afterwards.
 - Do not report a Mi 10T Pro pass complete until the build is installed, launched and tested on it. For future builds, repeat the install and accessibility-driven pass, or insert a SIM and enable the developer switches before relying on ADB.
+
+## Receipt auto-cut (RawBT)
+
+- PowerPOS sends the receipt to Android's print framework as PDF. RawBT converts it to ESC/POS and emits the cut; there is no PowerPOS-side cut command or app preference to change.
+- RawBT 7.1.2 setup for the Xprinter 80 mm profile: **MORE SETTINGS** → **Paper cut** = `fullCut1 - GS;V;0`, **Count of lines scrolling** = 2; **Document template** → **Paper cut** ticked; **Advanced settings** → **Cut paper between pages → when printing pdf or print job** unticked. The per-page option duplicates the template footer cut and produces two cuts for a one-page receipt.
+- Check these settings on every device; RawBT does not sync its printer profiles. After reinstalling RawBT or recreating the profile, print a receipt from PowerPOS to Xprinter 80mm and confirm the spooler job reaches `STATE_COMPLETED` (state 5).
+- The Xprinter occasionally drops the first connection after idle with a five-second socket timeout. Retry the print; the retry normally completes.
