@@ -42,18 +42,20 @@ class ImageBackupTest {
             val manifest = File(root, "manifest.tsv")
             val firstShared = "885100100001_Pad Thai_1_pcs_139.00_0.00_0.00.jpg"
             val secondShared = "885100100002_Green Curry_2__149.00_0.00_0.00.jpg"
+            val firstKey = "Noodles/$firstShared"
+            val secondKey = "Drinks/$secondShared"
             val products = listOf(
-                ImageBackupProduct(firstShared, first),
-                ImageBackupProduct(secondShared, second),
+                ImageBackupProduct(firstShared, first, "Noodles"),
+                ImageBackupProduct(secondShared, second, "Drinks"),
             )
             val store = FakeStore()
             val backup = ImageBackup(store, manifest) { it.readBytes() }
 
             assertEquals(3, backup.sync(products, logo))
-            assertArrayEquals("first photo".toByteArray(), store.files[firstShared])
-            assertArrayEquals("second photo".toByteArray(), store.files[secondShared])
-            assertEquals("image/jpeg", store.mimeTypes[firstShared])
-            assertEquals("image/jpeg", store.mimeTypes[secondShared])
+            assertArrayEquals("first photo".toByteArray(), store.files[firstKey])
+            assertArrayEquals("second photo".toByteArray(), store.files[secondKey])
+            assertEquals("image/jpeg", store.mimeTypes[firstKey])
+            assertEquals("image/jpeg", store.mimeTypes[secondKey])
             assertArrayEquals("logo bytes".toByteArray(), store.files["shoplogo.png"])
             assertEquals("image/png", store.mimeTypes["shoplogo.png"])
 
@@ -73,15 +75,17 @@ class ImageBackupTest {
             val photo = File(root, "private.jpg").apply { writeBytes("photo".toByteArray()) }
             val oldName = "CODE_Old Name_5_pcs_10.00_0.00_0.00.jpg"
             val newName = "CODE_New Name_5_pcs_10.00_0.00_0.00.jpg"
+            val oldKey = "Dishes/$oldName"
+            val newKey = "Dishes/$newName"
             val store = FakeStore().apply {
-                files[oldName] = "old".toByteArray()
+                files[oldKey] = "old".toByteArray()
             }
             val backup = ImageBackup(store, File(root, "manifest.tsv")) { it.readBytes() }
 
-            assertEquals(1, backup.sync(listOf(ImageBackupProduct(newName, photo)), logoFile = null))
+            assertEquals(1, backup.sync(listOf(ImageBackupProduct(newName, photo, "Dishes")), logoFile = null))
 
-            assertFalse(store.files.containsKey(oldName))
-            assertArrayEquals("photo".toByteArray(), store.files[newName])
+            assertFalse(store.files.containsKey(oldKey))
+            assertArrayEquals("photo".toByteArray(), store.files[newKey])
         } finally {
             root.deleteRecursively()
         }
@@ -93,14 +97,15 @@ class ImageBackupTest {
         try {
             val photo = File(root, "private.jpg").apply { writeBytes("old photo".toByteArray()) }
             val name = "CODE_Product_1_pcs_10.00_0.00_0.00.jpg"
-            val products = listOf(ImageBackupProduct(name, photo))
+            val key = "Drinks/$name"
+            val products = listOf(ImageBackupProduct(name, photo, "Drinks"))
             val store = FakeStore()
             val backup = ImageBackup(store, File(root, "manifest.tsv")) { it.readBytes() }
 
             assertEquals(1, backup.sync(products, logoFile = null))
             photo.writeBytes("new larger photo".toByteArray())
             assertEquals(1, backup.sync(products, logoFile = null))
-            assertArrayEquals("new larger photo".toByteArray(), store.files[name])
+            assertArrayEquals("new larger photo".toByteArray(), store.files[key])
             assertEquals(1, store.files.size)
         } finally {
             root.deleteRecursively()
@@ -113,21 +118,28 @@ class ImageBackupTest {
         try {
             val photo = File(root, "private.jpg").apply { writeBytes("photo".toByteArray()) }
             val current = "CODE_Product_1_pcs_10.00_0.00_0.00.jpg"
+            val currentKey = "Dishes/$current"
             val store = FakeStore().apply {
                 files["old-private-name.jpg"] = byteArrayOf(1)
                 files["old-private-name.png"] = byteArrayOf(2)
+                files["Snacks/old-private-name.jpg"] = byteArrayOf(3)
+                files[current] = "old flat copy".toByteArray()
                 files["notes.txt"] = "keep me".toByteArray()
+                files["shopsetting.json"] = "settings".toByteArray()
                 files["shoplogo.png"] = "old logo".toByteArray()
             }
             val backup = ImageBackup(store, File(root, "manifest.tsv")) { it.readBytes() }
 
-            backup.sync(listOf(ImageBackupProduct(current, photo)), logoFile = null)
+            backup.sync(listOf(ImageBackupProduct(current, photo, "Dishes")), logoFile = null)
 
             assertFalse(store.files.containsKey("old-private-name.jpg"))
             assertFalse(store.files.containsKey("old-private-name.png"))
+            assertFalse(store.files.containsKey("Snacks/old-private-name.jpg"))
+            assertFalse(store.files.containsKey(current))
             assertEquals("keep me", store.files["notes.txt"]?.decodeToString())
+            assertEquals("settings", store.files["shopsetting.json"]?.decodeToString())
             assertFalse(store.files.containsKey("shoplogo.png"))
-            assertArrayEquals("photo".toByteArray(), store.files[current])
+            assertArrayEquals("photo".toByteArray(), store.files[currentKey])
         } finally {
             root.deleteRecursively()
         }
@@ -185,7 +197,7 @@ class ImageBackupTest {
             val backup = ImageBackup(store, manifest) { it.readBytes() }
 
             val copied = backup.sync(
-                listOf(ImageBackupProduct("CODE_Product_1_pcs_10.00_0.00_0.00.jpg", photo)),
+                listOf(ImageBackupProduct("CODE_Product_1_pcs_10.00_0.00_0.00.jpg", photo, "Dishes")),
                 logo,
             )
 
@@ -193,6 +205,39 @@ class ImageBackupTest {
             assertFalse(backup.available)
             assertTrue(store.files.isEmpty())
             assertFalse(manifest.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun sameNamedPhotoInTwoCategoriesIsSeparateAndMovingCategoryRemovesTheOldFolderCopy() {
+        val root = tempDirectory()
+        try {
+            val photo = File(root, "private.jpg").apply { writeBytes("photo".toByteArray()) }
+            val name = "CODE_Shared_1_pcs_10.00_0.00_0.00.jpg"
+            val dishes = "Dishes/$name"
+            val drinks = "Drinks/$name"
+            val store = FakeStore()
+            val backup = ImageBackup(store, File(root, "manifest.tsv")) { it.readBytes() }
+
+            assertEquals(
+                2,
+                backup.sync(
+                    listOf(
+                        ImageBackupProduct(name, photo, "Dishes"),
+                        ImageBackupProduct(name, photo, "Drinks"),
+                    ),
+                    logoFile = null,
+                ),
+            )
+            assertTrue(store.files.containsKey(dishes))
+            assertTrue(store.files.containsKey(drinks))
+
+            assertEquals(0, backup.sync(listOf(ImageBackupProduct(name, photo, "Drinks")), logoFile = null))
+            assertFalse(store.files.containsKey(dishes))
+            assertTrue(store.files.containsKey(drinks))
+            assertArrayEquals("photo".toByteArray(), store.files[drinks])
         } finally {
             root.deleteRecursively()
         }

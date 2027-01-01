@@ -340,7 +340,7 @@ internal object ThaiTranslations {
         "Thai code page must be a whole number between 0 and 255." to "รหัสหน้ารหัสอักขระไทยต้องเป็นจำนวนเต็มระหว่าง 0 ถึง 255",
         "Printer label must be 32 characters or fewer." to "ป้ายชื่อเครื่องพิมพ์ต้องไม่เกิน 32 ตัวอักษร",
         "IMAGE BACKUP" to "สำรองรูปภาพ",
-        "Copies of the shop logo (shoplogo.png), every product photo and the shop settings (shopsetting.json) are saved here for zip backup. Product photos use the import name barcode_description_qty_unit_price1_price2_price3.jpg from current product data; working images stay private." to "สำเนาโลโก้ร้าน (shoplogo.png) รูปสินค้าทั้งหมด และการตั้งค่าร้าน (shopsetting.json) จะถูกบันทึกไว้ที่นี่เพื่อสำรองข้อมูลด้วย ZIP รูปสินค้าใช้ชื่อแบบนำเข้า barcode_description_qty_unit_price1_price2_price3.jpg จากข้อมูลสินค้าปัจจุบัน รูปภาพที่ใช้งานยังคงอยู่ในพื้นที่ส่วนตัว",
+        "The shop logo (shoplogo.png) and shop settings (shopsetting.json) stay at the top level; each product photo is saved in its category folder using the import name barcode_description_qty_unit_price1_price2_price3.jpg from current product data. Working images stay private." to "โลโก้ร้าน (shoplogo.png) และการตั้งค่าร้าน (shopsetting.json) จะอยู่ที่ระดับบนสุด รูปสินค้าแต่ละรูปจะถูกบันทึกไว้ในโฟลเดอร์ของหมวดหมู่โดยใช้ชื่อแบบนำเข้า barcode_description_qty_unit_price1_price2_price3.jpg จากข้อมูลสินค้าปัจจุบัน รูปภาพที่ใช้งานยังคงอยู่ในพื้นที่ส่วนตัว",
         "Back up images now" to "สำรองรูปภาพตอนนี้",
         "Backing up…" to "กำลังสำรองรูปภาพ…",
         "Allow storage access to save images in Download/PowerPOS." to "อนุญาตให้เข้าถึงพื้นที่จัดเก็บเพื่อบันทึกรูปภาพใน Download/PowerPOS",

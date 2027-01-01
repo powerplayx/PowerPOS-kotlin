@@ -3,6 +3,7 @@ package com.powerpos.mobile.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.powerpos.mobile.PowerPosApp
+import com.powerpos.mobile.domain.BackupFolderName
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.FolderImportFolderSource
 import com.powerpos.mobile.domain.FolderImportScanner
@@ -60,15 +61,20 @@ class ImageBackupRepositoryTest {
 
     private fun seedProduct() = repo.getProducts(shop.id).first { it.imagePath.isNotBlank() }
 
+    private fun backupKey(product: Product): String =
+        "${BackupFolderName.forCategory(product.categoryName)}/${ProductBackupName.forProduct(product)}"
+
     @Test
     fun demoSeedAndLogoUseImportStyleNamesAutomatically() {
         assertTrue(store.files.containsKey("shoplogo.png"))
         assertArrayEquals(File(shop.imagePath).readBytes(), store.files["shoplogo.png"])
         val product = seedProduct()
-        val expected = ProductBackupName.forProduct(product)
+        val expectedName = ProductBackupName.forProduct(product)
+        val expected = backupKey(product)
         assertTrue(store.files.containsKey(expected))
         assertArrayEquals(File(product.imagePath).readBytes(), store.files[expected])
-        assertTrue(ImageParser.parse(expected).ok)
+        assertTrue(ImageParser.parse(expectedName).ok)
+        assertFalse(store.files.containsKey(expectedName))
         val settings = JSONObject(store.files["shopsetting.json"]!!.decodeToString())
         assertEquals(1, settings.getInt("schema_version"))
         assertEquals("POWERPOS", settings.getJSONObject("shop").getString("code"))
@@ -80,6 +86,7 @@ class ImageBackupRepositoryTest {
     fun syncCopiesAllMissingWorkingImagesWithImportNamesAndCleansOldMirrors() {
         store.files.clear()
         store.files["obsolete-private-name.jpg"] = byteArrayOf(9)
+        store.files["Noodles/obsolete-private-name.jpg"] = byteArrayOf(8)
         store.files["notes.txt"] = "keep".toByteArray()
         val productCount = repo.getProducts(shop.id).count { it.imagePath.isNotBlank() }
 
@@ -91,11 +98,12 @@ class ImageBackupRepositoryTest {
         assertTrue(store.files.containsKey("shoplogo.png"))
         assertTrue(store.files.containsKey("shopsetting.json"))
         assertFalse(store.files.containsKey("obsolete-private-name.jpg"))
+        assertFalse(store.files.containsKey("Noodles/obsolete-private-name.jpg"))
         assertEquals("keep", store.files["notes.txt"]?.decodeToString())
         for (product in repo.getProducts(shop.id).filter { it.imagePath.isNotBlank() }) {
-            val expected = ProductBackupName.forProduct(product)
+            val expected = backupKey(product)
             assertTrue(expected, store.files.containsKey(expected))
-            assertTrue(ImageParser.parse(expected).ok)
+            assertTrue(ImageParser.parse(ProductBackupName.forProduct(product)).ok)
         }
     }
 
@@ -132,7 +140,9 @@ class ImageBackupRepositoryTest {
         )
         val firstName = ProductBackupName.forProduct(created)
         assertEquals("BACKUP-1_Backup Test_1_pcs_1.00_2.00_3.00.jpg", firstName)
-        assertArrayEquals(sourceImage, store.files[firstName])
+        val firstKey = backupKey(created)
+        assertEquals("Uncategorised/$firstName", firstKey)
+        assertArrayEquals(sourceImage, store.files[firstKey])
         assertFalse(store.files.containsKey(image.name))
 
         val renamed = repo.saveProduct(
@@ -143,33 +153,35 @@ class ImageBackupRepositoryTest {
             userId = admin.id,
         )
         val secondName = ProductBackupName.forProduct(renamed)
+        val secondKey = backupKey(renamed)
         assertEquals("BACKUP-1_Backup Test Renamed_1_pcs_9.50_2.00_3.00.jpg", secondName)
-        assertTrue(store.files.containsKey(secondName))
-        assertFalse(store.files.containsKey(firstName))
+        assertTrue(store.files.containsKey(secondKey))
+        assertFalse(store.files.containsKey(firstKey))
 
         repo.setStock(shop.id, created.id, 7.0, admin.id, "Backup test")
         val restocked = repo.getProduct(created.id)!!
         val thirdName = ProductBackupName.forProduct(restocked)
+        val thirdKey = backupKey(restocked)
         assertEquals("BACKUP-1_Backup Test Renamed_7_pcs_9.50_2.00_3.00.jpg", thirdName)
-        assertTrue(store.files.containsKey(thirdName))
-        assertFalse(store.files.containsKey(secondName))
+        assertTrue(store.files.containsKey(thirdKey))
+        assertFalse(store.files.containsKey(secondKey))
 
         repo.deleteProducts(shop.id, listOf(created.id))
-        assertFalse(store.files.containsKey(thirdName))
+        assertFalse(store.files.containsKey(thirdKey))
         assertFalse(image.exists())
     }
 
     @Test
     fun checkoutRenamesTheSoldProductBackupToItsNewStock() {
         val product = repo.getProducts(shop.id).first { it.imagePath.isNotBlank() && it.qty > 1.0 }
-        val before = ProductBackupName.forProduct(product)
+        val before = backupKey(product)
         assertTrue(store.files.containsKey(before))
 
         val cart = CartEngine.add(emptyList(), product, emptyList(), qty = 1.0)
         repo.checkout(admin.id, 1, cart, 0.0, "cash", 1_000_000.0, "")
 
         val sold = repo.getProduct(product.id)!!
-        val after = ProductBackupName.forProduct(sold)
+        val after = backupKey(sold)
         assertTrue(after, store.files.containsKey(after))
         assertFalse(before, store.files.containsKey(before))
         assertEquals(product.qty - 1.0, sold.qty, 0.0)
@@ -204,7 +216,8 @@ class ImageBackupRepositoryTest {
         val product = repo.getProducts(shop.id).firstOrNull { it.barcode == "885100100999" }
         assertNotNull(product)
         assertEquals(filename, ProductBackupName.forProduct(product!!))
-        assertArrayEquals(jpeg, store.files[filename])
+        assertEquals("Snacks", product!!.categoryName)
+        assertArrayEquals(jpeg, store.files["Snacks/$filename"])
     }
 
     @Test
@@ -271,11 +284,57 @@ class ImageBackupRepositoryTest {
         )
         val name = ProductBackupName.forProduct(product)
         assertEquals("PNG-1_PNG Product_2__25.00_0.00_0.00.jpg", name)
-        val shared = store.files[name]!!
+        val shared = store.files[backupKey(product)]!!
         assertTrue(shared.size > 3)
         assertEquals(0xFF.toByte(), shared[0])
         assertEquals(0xD8.toByte(), shared[1])
         assertEquals(0xFF.toByte(), shared[2])
+    }
+
+    @Test
+    fun categoryRenameAndProductReassignmentMoveThePhotoFolderAndRemoveTheOldCopy() {
+        val category = repo.saveCategory(shop.id, 0, "Folder Alpha", "#FF5A2A")
+        val sourceImage = File(seedProduct().imagePath).readBytes()
+        val image = repo.saveProductImage(sourceImage, "Folder Move", "FOLDER-MOVE")
+        val product = repo.saveProduct(
+            product = Product(
+                shopId = shop.id,
+                categoryId = category.id,
+                barcode = "FOLDER-MOVE",
+                description = "Folder Move",
+                qty = 1.0,
+                unit = "pcs",
+                price1 = 1.0,
+                imagePath = image.absolutePath,
+                imageFilename = image.name,
+            ),
+            optionRows = emptyList(),
+            isNew = true,
+            allowNegativeStock = shop.allowNegativeStock,
+            userId = admin.id,
+        )
+        val filename = "FOLDER-MOVE_Folder Move_1_pcs_1.00_0.00_0.00.jpg"
+        val alpha = "Folder Alpha/$filename"
+        assertEquals(filename, ProductBackupName.forProduct(product))
+        assertTrue(store.files.containsKey(alpha))
+
+        repo.saveCategory(shop.id, category.id, "Folder/Beta", "#FF5A2A")
+        val beta = "Folder Beta/$filename"
+        assertTrue(store.files.containsKey(beta))
+        assertFalse(store.files.containsKey(alpha))
+
+        val nextCategory = repo.saveCategory(shop.id, 0, "Folder Gamma", "#FF5A2A")
+        val moved = repo.saveProduct(
+            product = repo.getProduct(product.id)!!.copy(categoryId = nextCategory.id),
+            optionRows = null,
+            isNew = false,
+            allowNegativeStock = shop.allowNegativeStock,
+            userId = admin.id,
+        )
+        val gamma = "Folder Gamma/$filename"
+        assertEquals("Folder Gamma", moved.categoryName)
+        assertTrue(store.files.containsKey(gamma))
+        assertFalse(store.files.containsKey(beta))
     }
 
     @Test
@@ -301,12 +360,13 @@ class ImageBackupRepositoryTest {
             userId = admin.id,
         )
         val name = ProductBackupName.forProduct(product)
+        val key = "Backup Cascade/$name"
         assertEquals("CASCADE-1_Cascade Backup_1_pcs_1.00_0.00_0.00.jpg", name)
-        assertTrue(store.files.containsKey(name))
+        assertTrue(store.files.containsKey(key))
 
         repo.deleteCategory(shop.id, category.id)
 
-        assertFalse(store.files.containsKey(name))
+        assertFalse(store.files.containsKey(key))
         assertFalse(image.exists())
         assertEquals(null, repo.getProduct(product.id))
     }

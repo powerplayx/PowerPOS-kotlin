@@ -286,7 +286,13 @@ class PosRepository(
         }
     }
 
-    fun saveCategory(shopId: Long, categoryId: Long, name: String, color: String): Category {
+    fun saveCategory(
+        shopId: Long,
+        categoryId: Long,
+        name: String,
+        color: String,
+        refreshBackup: Boolean = true,
+    ): Category {
         val clean = name.trim()
         require(clean.isNotEmpty()) { "Category name is required." }
         require(clean.length <= 60) { "Category names must be 60 characters or fewer." }
@@ -323,7 +329,9 @@ class PosRepository(
             if (changed < 1) throw IllegalArgumentException("Category not found.")
             categoryId
         }
-        return getCategory(savedId) ?: throw IllegalStateException("The category could not be saved.")
+        val saved = getCategory(savedId) ?: throw IllegalStateException("The category could not be saved.")
+        if (refreshBackup) refreshImageBackup()
+        return saved
     }
 
     private fun categorySlugExists(shopId: Long, slug: String): Boolean =
@@ -749,7 +757,7 @@ class PosRepository(
         val name = folderName.trim().take(60)
         require(name.isNotEmpty()) { "The category folder name is empty." }
         val palette = listOf("#0F766E", "#2563EB", "#7C3AED", "#DB2777", "#EA580C", "#0891B2", "#65A30D", "#CA8A04")
-        val created = saveCategory(shopId, 0, name, palette[categories.size % palette.size])
+        val created = saveCategory(shopId, 0, name, palette[categories.size % palette.size], refreshBackup = false)
         return created to true
     }
 
@@ -897,9 +905,9 @@ class PosRepository(
     /**
      * Reconciles the shared Download/PowerPOS folder with current product data.
      * Product photos use the folder-import name
-     * `barcode_description_qty_unit_price1_price2_price3.jpg`; the logo stays
-     * `shoplogo.png` and the current shop settings are written to
-     * `shopsetting.json`.
+     * `barcode_description_qty_unit_price1_price2_price3.jpg` inside a folder
+     * for their current category; the logo stays `shoplogo.png` and the current
+     * shop settings are written to `shopsetting.json` at the backup root.
      */
     fun syncImagesToBackup(): ImageBackupSyncResult {
         val result = syncProductImages()
@@ -919,7 +927,11 @@ class PosRepository(
             if (product.imagePath.isBlank()) return@mapNotNull null
             val file = File(product.imagePath)
             if (!isProductImageFile(file)) return@mapNotNull null
-            ImageBackupProduct(ProductBackupName.forProduct(product), file)
+            ImageBackupProduct(
+                displayName = ProductBackupName.forProduct(product),
+                file = file,
+                categoryName = product.categoryName,
+            )
         }
     }
 
@@ -1718,7 +1730,7 @@ class PosRepository(
                                 arrayOf(shop.id.toString(), display),
                             ).use { c -> if (c.moveToFirst()) c.getLong(0) else -1L }
                             if (existing > 0) existing else saveCategory(
-                                shop.id, 0, display, colors[colorIndex++ % colors.size],
+                                shop.id, 0, display, colors[colorIndex++ % colors.size], refreshBackup = false,
                             ).id
                         }
                         importPhoto(

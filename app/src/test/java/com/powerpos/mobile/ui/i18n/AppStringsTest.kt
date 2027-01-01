@@ -167,8 +167,8 @@ class AppStringsTest {
         assertEquals("สำรองรูปภาพตอนนี้", thai.t("Back up images now"))
         assertEquals("กำลังสำรองรูปภาพ…", thai.t("Backing up…"))
         assertEquals(
-            "สำเนาโลโก้ร้าน (shoplogo.png) รูปสินค้าทั้งหมด และการตั้งค่าร้าน (shopsetting.json) จะถูกบันทึกไว้ที่นี่เพื่อสำรองข้อมูลด้วย ZIP รูปสินค้าใช้ชื่อแบบนำเข้า barcode_description_qty_unit_price1_price2_price3.jpg จากข้อมูลสินค้าปัจจุบัน รูปภาพที่ใช้งานยังคงอยู่ในพื้นที่ส่วนตัว",
-            thai.t("Copies of the shop logo (shoplogo.png), every product photo and the shop settings (shopsetting.json) are saved here for zip backup. Product photos use the import name barcode_description_qty_unit_price1_price2_price3.jpg from current product data; working images stay private."),
+            "โลโก้ร้าน (shoplogo.png) และการตั้งค่าร้าน (shopsetting.json) จะอยู่ที่ระดับบนสุด รูปสินค้าแต่ละรูปจะถูกบันทึกไว้ในโฟลเดอร์ของหมวดหมู่โดยใช้ชื่อแบบนำเข้า barcode_description_qty_unit_price1_price2_price3.jpg จากข้อมูลสินค้าปัจจุบัน รูปภาพที่ใช้งานยังคงอยู่ในพื้นที่ส่วนตัว",
+            thai.t("The shop logo (shoplogo.png) and shop settings (shopsetting.json) stay at the top level; each product photo is saved in its category folder using the import name barcode_description_qty_unit_price1_price2_price3.jpg from current product data. Working images stay private."),
         )
         assertEquals(
             "อนุญาตให้เข้าถึงพื้นที่จัดเก็บเพื่อบันทึกรูปภาพใน Download/PowerPOS",

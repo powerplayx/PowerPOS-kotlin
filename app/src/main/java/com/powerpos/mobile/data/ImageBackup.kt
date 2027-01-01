@@ -15,10 +15,16 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import com.powerpos.mobile.domain.BackupFolderName
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/** Shared-storage operations used for the user-accessible image backup folder. */
+/**
+ * Shared-storage operations used for the user-accessible image backup folder.
+ * Names are root-relative slash-separated keys: `shoplogo.png` and
+ * `shopsetting.json` are at the root, while product photos use
+ * `<Category>/<import-name>.jpg`.
+ */
 interface ImageBackupStore {
     val available: Boolean
     fun names(): Set<String>
@@ -31,10 +37,14 @@ data class ImageBackupSyncResult(
     val available: Boolean,
 )
 
-/** One product photo to mirror; [displayName] is its current import-style name. */
+/**
+ * One product photo to mirror; [displayName] is its current import-style
+ * filename and [categoryName] is its current display category.
+ */
 data class ImageBackupProduct(
     val displayName: String,
     val file: File,
+    val categoryName: String,
 )
 
 fun defaultImageBackupStore(context: Context): ImageBackupStore =
@@ -46,9 +56,11 @@ fun defaultImageBackupStore(context: Context): ImageBackupStore =
 
 /**
  * Mirrors the working app-private images into Download/PowerPOS using
- * MediaStore on Android 10+. Product photos are stored as JPEG files named
+ * MediaStore on Android 10+. Product photos are stored as JPEG files under
+ * their current category folder, named
  * `barcode_description_qty_unit_price1_price2_price3.jpg` from the product's
- * current details, so the folder uses the same shape as the folder importer.
+ * current details, so the folder uses the same category folders and file names
+ * as the folder importer. The logo and settings stay at the backup root.
  * Private files remain the source of truth. A small app-private manifest tracks
  * source file signatures so unchanged photos are not copied again, while
  * renamed/stale mirrors are updated or removed.
@@ -85,8 +97,10 @@ class ImageBackup(
 
     /**
      * Reconciles the shared product photos and logo with the current product
-     * data. Returns how many new/changed files were written (the logo counts
-     * only when it was missing). Stale managed product images are removed.
+     * data, grouping photos under their current category folders. Returns how
+     * many new/changed files were written (the logo counts only when it was
+     * missing). Stale managed product images, including old flat root copies,
+     * are removed.
      */
     @Synchronized
     fun sync(products: List<ImageBackupProduct>, logoFile: File?): Int {
@@ -97,19 +111,18 @@ class ImageBackup(
         val desired = linkedSetOf<String>()
         var copied = 0
 
-        for ((displayName, source) in uniqueProducts(products)) {
-            if (displayName.isBlank() || displayName == LOGO_NAME) continue
-            desired += displayName
+        for ((relativeName, source) in uniqueProducts(products)) {
+            desired += relativeName
             if (!source.isFile) continue
             val signature = signature(source)
-            if (displayName in existing && manifest[displayName] == signature) {
-                nextManifest[displayName] = signature
+            if (relativeName in existing && manifest[relativeName] == signature) {
+                nextManifest[relativeName] = signature
                 continue
             }
             val bytes = imageBytes(source)
-            if (bytes != null && store.upsert(displayName, "image/jpeg", bytes)) {
+            if (bytes != null && store.upsert(relativeName, "image/jpeg", bytes)) {
                 copied++
-                nextManifest[displayName] = signature
+                nextManifest[relativeName] = signature
             }
         }
 
@@ -137,7 +150,10 @@ class ImageBackup(
     private fun uniqueProducts(products: List<ImageBackupProduct>): Map<String, File> {
         val result = linkedMapOf<String, File>()
         for (product in products) {
-            if (product.displayName !in result) result[product.displayName] = product.file
+            if (product.displayName.isBlank() || product.displayName == LOGO_NAME) continue
+            val folder = BackupFolderName.forCategory(product.categoryName)
+            val relativeName = "$folder/${product.displayName}"
+            if (relativeName !in result) result[relativeName] = product.file
         }
         return result
     }
@@ -238,7 +254,7 @@ class MediaStoreImageBackupStore(context: Context) : ImageBackupStore {
     private val resolver = context.applicationContext.contentResolver
     private val collection: Uri? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.Downloads.EXTERNAL_CONTENT_URI else null
-    private val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/${ImageBackup.FOLDER_NAME}"
+    private val rootPath = "${Environment.DIRECTORY_DOWNLOADS}/${ImageBackup.FOLDER_NAME}".trimEnd('/')
 
     override val available: Boolean get() = collection != null
 
@@ -254,7 +270,7 @@ class MediaStoreImageBackupStore(context: Context) : ImageBackupStore {
                 collection,
                 projection,
                 "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
-                arrayOf("$relativePath%"),
+                arrayOf("$rootPath%"),
                 null,
             )?.use { cursor ->
                 val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
@@ -262,25 +278,28 @@ class MediaStoreImageBackupStore(context: Context) : ImageBackupStore {
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(nameColumn)
                     val path = cursor.getString(pathColumn).orEmpty().trimEnd('/')
-                    if (!name.isNullOrBlank() && path.equals(relativePath, ignoreCase = true)) result += name
+                    if (name.isNullOrBlank() || !isUnderRoot(path)) continue
+                    val folder = path.substring(rootPath.length).trim('/')
+                    result += if (folder.isEmpty()) name else "$folder/$name"
                 }
             }
         }
         return result
     }
 
-    override fun upsert(displayName: String, mimeType: String, bytes: ByteArray): Boolean {
+    override fun upsert(relativeName: String, mimeType: String, bytes: ByteArray): Boolean {
         val collection = collection ?: return false
+        val target = target(relativeName) ?: return false
         return runCatching {
-            val existing = matchingUris(displayName).firstOrNull()
+            val existing = matchingUris(target).firstOrNull()
             if (existing != null) {
                 resolver.openOutputStream(existing, "wt")?.use { it.write(bytes) } ?: return@runCatching false
                 true
             } else {
                 val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, target.displayName)
                     put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, target.folderPath)
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val uri = resolver.insert(collection, values) ?: return@runCatching false
@@ -298,18 +317,55 @@ class MediaStoreImageBackupStore(context: Context) : ImageBackupStore {
         }.getOrDefault(false)
     }
 
-    override fun delete(displayName: String): Int {
+    override fun delete(relativeName: String): Int {
         if (collection == null) return 0
-        return runCatching {
+        val target = target(relativeName) ?: return 0
+        val deleted = runCatching {
             var deleted = 0
-            for (uri in matchingUris(displayName)) {
+            for (uri in matchingUris(target)) {
                 deleted += resolver.delete(uri, null, null)
             }
             deleted
         }.getOrDefault(0)
+        if (deleted > 0) pruneEmptyCategory(target)
+        return deleted
     }
 
-    private fun matchingUris(displayName: String): List<Uri> {
+    private fun isUnderRoot(path: String): Boolean =
+        path.equals(rootPath, ignoreCase = true) ||
+            path.startsWith("$rootPath/", ignoreCase = true)
+
+    /**
+     * MediaStore has no directory-delete API. The shared directory was created
+     * for this app's media, so try removing it directly after its last managed
+     * file is gone; a non-empty or protected directory simply stays in place.
+     */
+    @Suppress("DEPRECATION")
+    private fun pruneEmptyCategory(target: Target) {
+        if (target.folderPath.equals(rootPath, ignoreCase = true)) return
+        val relativeFolder = target.folderPath.substring(rootPath.length).trim('/')
+        if (relativeFolder.isBlank()) return
+        val directory = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "${ImageBackup.FOLDER_NAME}/$relativeFolder",
+        )
+        runCatching {
+            if (directory.isDirectory && directory.list()?.isEmpty() == true) directory.delete()
+        }
+    }
+
+    private data class Target(val folderPath: String, val displayName: String)
+
+    private fun target(relativeName: String): Target? {
+        val parts = relativeName.replace('\\', '/').split('/')
+        if (parts.any { it.isBlank() || it == "." || it == ".." }) return null
+        val fileName = parts.lastOrNull() ?: return null
+        val folder = parts.dropLast(1).joinToString("/")
+        val folderPath = if (folder.isEmpty()) rootPath else "$rootPath/$folder"
+        return Target(folderPath = folderPath, displayName = fileName)
+    }
+
+    private fun matchingUris(target: Target): List<Uri> {
         val collection = collection ?: return emptyList()
         val result = mutableListOf<Uri>()
         runCatching {
@@ -321,14 +377,14 @@ class MediaStoreImageBackupStore(context: Context) : ImageBackupStore {
                 collection,
                 projection,
                 "${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
-                arrayOf(displayName),
+                arrayOf(target.displayName),
                 null,
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val pathColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
                 while (cursor.moveToNext()) {
                     val path = cursor.getString(pathColumn).orEmpty().trimEnd('/')
-                    if (path.equals(relativePath, ignoreCase = true)) {
+                    if (path.equals(target.folderPath, ignoreCase = true)) {
                         result += ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
                     }
                 }
@@ -354,24 +410,41 @@ class LegacyImageBackupStore(context: Context) : ImageBackupStore {
 
     override fun names(): Set<String> {
         if (!available || !directory.isDirectory) return emptySet()
-        return directory.listFiles()
-            ?.filter { it.isFile }
-            ?.map { it.name }
-            ?.toSet()
-            .orEmpty()
+        return directory.walkTopDown()
+            .filter { it.isFile }
+            .map { it.relativeTo(directory).path.replace(File.separatorChar, '/') }
+            .filter { it.isNotBlank() }
+            .toSet()
     }
 
-    override fun upsert(displayName: String, mimeType: String, bytes: ByteArray): Boolean {
+    override fun upsert(relativeName: String, mimeType: String, bytes: ByteArray): Boolean {
         if (!available) return false
+        val target = resolve(relativeName) ?: return false
         return runCatching {
-            if (!directory.isDirectory && !directory.mkdirs()) return@runCatching false
-            File(directory, displayName).writeBytes(bytes)
+            val parent = target.parentFile
+            if (parent != null && !parent.isDirectory && !parent.mkdirs()) return@runCatching false
+            target.writeBytes(bytes)
             true
         }.getOrDefault(false)
     }
 
-    override fun delete(displayName: String): Int {
+    override fun delete(relativeName: String): Int {
         if (!available) return 0
-        return if (File(directory, displayName).delete()) 1 else 0
+        val target = resolve(relativeName) ?: return 0
+        val deleted = if (target.delete()) 1 else 0
+        if (deleted > 0) {
+            var parent = target.parentFile
+            while (parent != null && parent != directory) {
+                if (!parent.delete()) break
+                parent = parent.parentFile
+            }
+        }
+        return deleted
+    }
+
+    private fun resolve(relativeName: String): File? {
+        val parts = relativeName.replace('\\', '/').split('/')
+        if (parts.any { it.isBlank() || it == "." || it == ".." }) return null
+        return File(directory, parts.joinToString(File.separator))
     }
 }
