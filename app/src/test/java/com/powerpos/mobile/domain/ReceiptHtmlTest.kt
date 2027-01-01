@@ -48,6 +48,7 @@ class ReceiptHtmlTest {
         assertTrue(html.contains("class=\"receipt receipt-80mm\""))
         assertTrue(html.contains("POWERPOS-270101-0001"))
         assertTrue(html.contains("Pad Thai"))
+        assertTrue(html.contains("<tr><td class=\"label\">Price:</td><td>Walk-in</td></tr>"))
         assertTrue(html.contains("+ Extra peanuts +฿10.00"))
         assertTrue(html.contains("+ No egg"))
         assertTrue(html.contains("2 x ฿99.00"))
@@ -58,6 +59,18 @@ class ReceiptHtmlTest {
         assertTrue(html.contains("Table 4"))
         assertTrue(html.contains("Thank you"))
         assertFalse(html.contains("null"))
+    }
+
+    @Test fun htmlReceiptPriceTierUsesCustomerLabel() {
+        val base = SaleRecord(
+            receiptNo = "X-1",
+            total = 10.0,
+            paid = 10.0,
+            lines = listOf(SaleLine(description = "Water", qty = 1.0, unitPrice = 10.0, lineTotal = 10.0)),
+        )
+        assertTrue(ReceiptHtml.document(base.copy(priceTier = 1), ReceiptPaper.EIGHTY_MM).contains("Price:</td><td>Walk-in</td>"))
+        assertTrue(ReceiptHtml.document(base.copy(priceTier = 2), ReceiptPaper.EIGHTY_MM).contains("Price:</td><td>Member</td>"))
+        assertTrue(ReceiptHtml.document(base.copy(priceTier = 3), ReceiptPaper.EIGHTY_MM).contains("Price:</td><td>VIP</td>"))
     }
 
     @Test fun a4LayoutUsesA4Class() {

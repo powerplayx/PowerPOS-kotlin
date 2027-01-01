@@ -113,11 +113,11 @@ internal object ThaiTranslations {
         "Stock qty" to "จำนวนสต็อก",
         "Stock quantity" to "จำนวนสต็อก",
         "Low-stock level" to "ระดับสต็อกต่ำ",
-        "Price 1" to "ราคา 1",
-        "Price 2" to "ราคา 2",
-        "Price 3" to "ราคา 3",
+        "Walk-in" to "Walk-in",
+        "Member" to "สมาชิก",
+        "VIP" to "VIP",
         "Cost" to "ต้นทุน",
-        "Price 2 and Price 3 fall back to Price 1 when set to 0." to "ราคา 2 และราคา 3 จะใช้ราคา 1 แทนเมื่อตั้งเป็น 0",
+        "Member and VIP fall back to Walk-in when set to 0." to "สมาชิกและ VIP จะใช้ราคา Walk-in แทนเมื่อตั้งเป็น 0",
         "PHOTO" to "รูปภาพ",
         "No product photo" to "ไม่มีรูปสินค้า",
         "Choose photo" to "เลือกรูปภาพ",
@@ -476,16 +476,23 @@ internal object ThaiTranslations {
         else -> value
     }
 
+    private fun tier(value: String): String = when (value) {
+        "Walk-in" -> "Walk-in"
+        "Member" -> "สมาชิก"
+        "VIP" -> "VIP"
+        else -> value
+    }
+
     private val rules: List<Rule> = listOf(
         Rule(Regex("""(?s)^The previous run stopped\. This report helps identify the cause\.\n\n(.*)$""")) { m ->
             "การทำงานครั้งก่อนหยุดลง รายงานนี้ช่วยระบุสาเหตุ\n\n${m.groupValues[1]}"
         },
         Rule(Regex("""^(\d+) bills? today$""")) { m -> "${m.groupValues[1]} บิลวันนี้" },
-        Rule(Regex("""^(Administrator|Manager|Order taker|Cashier) · Price (\d+)$""")) { m ->
-            "${role(m.groupValues[1])} · ราคา ${m.groupValues[2]}"
+        Rule(Regex("""^(Administrator|Manager|Order taker|Cashier) · (Walk-in|Member|VIP)$""")) { m ->
+            "${role(m.groupValues[1])} · ${tier(m.groupValues[2])}"
         },
         Rule(Regex("""^Kotlin rewrite · (.+)$""")) { m -> "เขียนใหม่ด้วย Kotlin · ${m.groupValues[1]}" },
-        Rule(Regex("""^Price (\d+)$""")) { m -> "ราคา ${m.groupValues[1]}" },
+        Rule(Regex("""^(Walk-in|Member|VIP)$""")) { m -> tier(m.groupValues[1]) },
         Rule(Regex("""^Price (.+) base$""")) { m -> "ราคา ${m.groupValues[1]} ฐาน" },
         Rule(Regex("""^Price (.+) base \+ (.+) add-ons$""")) { m ->
             "ราคา ${m.groupValues[1]} ฐาน + ${m.groupValues[2]} ส่วนเสริม"
@@ -500,11 +507,11 @@ internal object ThaiTranslations {
         Rule(Regex("""^(.+) · No barcode$""")) { m -> "${m.groupValues[1]} · ไม่มีบาร์โค้ด" },
         Rule(Regex("""^Uncategorised · (.+)$""")) { m -> "ไม่จัดหมวดหมู่ · ${m.groupValues[1]}" },
         Rule(Regex("""^All · (\d+)$""")) { m -> "ทั้งหมด · ${m.groupValues[1]}" },
-        Rule(Regex("""^(P1 .+?)(?: · P2 (.+?))?(?: · P3 (.+))?$""")) { m ->
+        Rule(Regex("""^Walk-in (.+?)(?: · Member (.+?))?(?: · VIP (.+))?$""")) { m ->
             buildString {
-                append("ราคา 1 ${m.groupValues[1].removePrefix("P1 ")}")
-                if (m.groupValues[2].isNotEmpty()) append(" · ราคา 2 ${m.groupValues[2]}")
-                if (m.groupValues[3].isNotEmpty()) append(" · ราคา 3 ${m.groupValues[3]}")
+                append("Walk-in ${m.groupValues[1]}")
+                if (m.groupValues[2].isNotEmpty()) append(" · สมาชิก ${m.groupValues[2]}")
+                if (m.groupValues[3].isNotEmpty()) append(" · VIP ${m.groupValues[3]}")
             }
         },
         Rule(Regex("""^Charge (.+)$""")) { m -> "ชำระ ${m.groupValues[1]}" },
@@ -534,8 +541,8 @@ internal object ThaiTranslations {
         Rule(Regex("""^Service charge \(([\d.]+)%\)$""")) { m -> "ค่าบริการ (${m.groupValues[1]}%)" },
         Rule(Regex("""^VAT \(([\d.]+)%\)$""")) { m -> "VAT (${m.groupValues[1]}%)" },
         Rule(Regex("""^ \+ (.+) add-ons$""")) { m -> " + ${m.groupValues[1]} ส่วนเสริม" },
-        Rule(Regex("""^Tick as many as you need\. Add-on prices are added together and to Price (\d+)\.$""")) { m ->
-            "เลือกได้ตามต้องการ ราคาส่วนเสริมจะถูกรวมกับราคาระดับที่ ${m.groupValues[1]}"
+        Rule(Regex("""^Tick as many as you need\. Add-on prices are added together and to the (Walk-in|Member|VIP) price\.$""")) { m ->
+            "เลือกได้ตามต้องการ ราคาส่วนเสริมจะถูกรวมกับราคา${tier(m.groupValues[1])}"
         },
         Rule(Regex("""^([\d.,]+) items? · (\d+) lines?$""")) { m ->
             "${m.groupValues[1]} รายการ · ${m.groupValues[2]} บรรทัด"
@@ -624,8 +631,8 @@ internal object ThaiTranslations {
             "การขายนี้จะบันทึกว่าชำระครบแล้วด้วย${payment(m.groupValues[1])}"
         },
         Rule(Regex("""^Read-only for (.+)\.$""")) { m -> "อ่านได้อย่างเดียวสำหรับ${role(m.groupValues[1])}" },
-        Rule(Regex("""^(Administrator|Manager|Order taker|Cashier) · (.+) · default Price (\d+)$""")) { m ->
-            "${role(m.groupValues[1])} · ${m.groupValues[2]} · ราคาเริ่มต้น ${m.groupValues[3]}"
+        Rule(Regex("""^(Administrator|Manager|Order taker|Cashier) · (.+) · default (Walk-in|Member|VIP)$""")) { m ->
+            "${role(m.groupValues[1])} · ${m.groupValues[2]} · ราคาเริ่มต้น ${tier(m.groupValues[3])}"
         },
         Rule(Regex("""^PowerPOS Kotlin (.+) · offline SQLite shop$""")) { m ->
             "PowerPOS Kotlin ${m.groupValues[1]} · ร้าน SQLite ออฟไลน์"

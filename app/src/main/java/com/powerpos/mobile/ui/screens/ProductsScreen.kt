@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.Product
+import com.powerpos.mobile.domain.PriceTier
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
 import com.powerpos.mobile.ui.components.EmptyState
@@ -263,9 +264,11 @@ private fun ProductRow(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "P1 ${Money.money(product.price1, currency)}" +
-                            if (product.price2 > 0) " · P2 ${Money.money(product.price2, currency)}" else "" +
-                            if (product.price3 > 0) " · P3 ${Money.money(product.price3, currency)}" else "",
+                        listOfNotNull(
+                            "${PriceTier.label(1)} ${Money.money(product.price1, currency)}",
+                            if (product.price2 > 0) "${PriceTier.label(2)} ${Money.money(product.price2, currency)}" else null,
+                            if (product.price3 > 0) "${PriceTier.label(3)} ${Money.money(product.price3, currency)}" else null,
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

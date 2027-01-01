@@ -44,6 +44,7 @@ class ReceiptFormatterTest {
         )
         val text = ReceiptFormatter.text(sale)
         assertTrue(text.contains("Pad Thai"))
+        assertTrue(text.contains("Price:   Walk-in"))
         assertTrue(text.contains("+ Extra peanuts +฿10.00"))
         assertTrue(text.contains("+ No egg"))
         assertTrue(text.contains("2 x ฿99.00"))
@@ -56,6 +57,18 @@ class ReceiptFormatterTest {
         assertFalse(text.contains("null"))
         assertEquals(ReceiptPaper.EIGHTY_MM, ReceiptPaper.fromKey("missing"))
         assertEquals(ReceiptPaper.A4, ReceiptPaper.fromKey("a4"))
+    }
+
+    @Test fun receiptPriceTierUsesCustomerLabel() {
+        val base = SaleRecord(
+            receiptNo = "X-1",
+            total = 10.0,
+            paid = 10.0,
+            lines = listOf(SaleLine(description = "Water", qty = 1.0, unitPrice = 10.0, lineTotal = 10.0)),
+        )
+        assertEquals(true, ReceiptFormatter.text(base.copy(priceTier = 1)).contains("Price:   Walk-in"))
+        assertEquals(true, ReceiptFormatter.text(base.copy(priceTier = 2)).contains("Price:   Member"))
+        assertEquals(true, ReceiptFormatter.text(base.copy(priceTier = 3)).contains("Price:   VIP"))
     }
 
     @Test fun receiptFallsBackToShopNameAndBahtSymbol() {

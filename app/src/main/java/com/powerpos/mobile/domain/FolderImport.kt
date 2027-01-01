@@ -146,7 +146,7 @@ object FolderImportParser {
         val prices = priceParts.mapIndexed { index, raw ->
             val price = parseNumber(raw)
             if (price == null || price < 0.0 || price > 99999999.99) {
-                return invalid("Price ${index + 1} must be a non-negative number.")
+                return invalid("${PriceTier.label(index + 1)} must be a non-negative number.")
             }
             Money.round2(price)
         }

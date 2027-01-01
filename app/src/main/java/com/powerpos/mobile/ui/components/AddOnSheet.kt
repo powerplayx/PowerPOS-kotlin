@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.Product
 import com.powerpos.mobile.domain.ProductOption
+import com.powerpos.mobile.domain.PriceTier
 import com.powerpos.mobile.ui.theme.BrandDark
 import com.powerpos.mobile.ui.theme.BrandSoft
 
@@ -133,7 +134,7 @@ fun AddOnSheet(
                     )
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        "Tick as many as you need. Add-on prices are added together and to Price $tier.",
+                        "Tick as many as you need. Add-on prices are added together and to the ${PriceTier.label(tier)} price.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.PendingBill
+import com.powerpos.mobile.domain.PriceTier
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
 import com.powerpos.mobile.ui.components.ConfirmDialog
@@ -157,7 +158,11 @@ private fun PendingCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Pill("Bill #${bill.id}")
                 Spacer(Modifier.width(8.dp))
-                Pill("Price ${bill.priceTier}", background = MaterialTheme.colorScheme.surfaceVariant, foreground = MaterialTheme.colorScheme.onSurfaceVariant)
+                Pill(
+                    PriceTier.label(bill.priceTier),
+                    background = MaterialTheme.colorScheme.surfaceVariant,
+                    foreground = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.weight(1f))
                 Text(
                     bill.createdAt.take(16),

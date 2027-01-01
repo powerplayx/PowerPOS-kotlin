@@ -66,6 +66,7 @@ import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.data.ShopLogo
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.PromptPay
+import com.powerpos.mobile.domain.PriceTier
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
 import com.powerpos.mobile.ui.components.Pill
@@ -467,7 +468,7 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                     Column(modifier = Modifier.weight(1f)) {
                         Text(user.fullName, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "${user.roleLabel} · ${user.username} · default Price ${user.priceTier}",
+                            "${user.roleLabel} · ${user.username} · default ${PriceTier.label(user.priceTier)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

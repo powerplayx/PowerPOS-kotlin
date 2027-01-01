@@ -86,6 +86,32 @@ class AppStringsTest {
     }
 
     @Test
+    fun thaiTranslatesPriceTierLabelsAndMessages() {
+        assertEquals("Walk-in", thai.t("Walk-in"))
+        assertEquals("สมาชิก", thai.t("Member"))
+        assertEquals("VIP", thai.t("VIP"))
+        assertEquals(
+            "สมาชิกและ VIP จะใช้ราคา Walk-in แทนเมื่อตั้งเป็น 0",
+            thai.t("Member and VIP fall back to Walk-in when set to 0."),
+        )
+        assertEquals("ผู้ดูแลระบบ · สมาชิก", thai.t("Administrator · Member"))
+        assertEquals("แคชเชียร์ · Walk-in", thai.t("Cashier · Walk-in"))
+        assertEquals(
+            "Walk-in ฿35.00 · สมาชิก ฿30.00 · VIP ฿25.00",
+            thai.t("Walk-in ฿35.00 · Member ฿30.00 · VIP ฿25.00"),
+        )
+        assertEquals(
+            "เลือกได้ตามต้องการ ราคาส่วนเสริมจะถูกรวมกับราคาสมาชิก",
+            thai.t("Tick as many as you need. Add-on prices are added together and to the Member price."),
+        )
+        assertEquals(
+            "ผู้ดูแลระบบ · admin · ราคาเริ่มต้น VIP",
+            thai.t("Administrator · admin · default VIP"),
+        )
+        assertEquals("ราคา ฿89.00 ฐาน", thai.t("Price ฿89.00 base"))
+    }
+
+    @Test
     fun surroundingWhitespaceIsPreserved() {
         assertEquals("  ยกเลิก  ", thai.t("  Cancel  "))
         assertEquals("\nปิด\n", thai.t("\nClose\n"))

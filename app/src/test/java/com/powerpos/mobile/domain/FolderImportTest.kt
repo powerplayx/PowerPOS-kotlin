@@ -75,7 +75,9 @@ class FolderImportTest {
         assertFalse(FolderImportParser.parse("photo.png").ok)
         assertFalse(FolderImportParser.parse("123_Tea_1_10_0.jpg").ok)
         assertTrue(FolderImportParser.parse("123_Tea_abc_10_0_0.jpg").error!!.contains("Quantity"))
-        assertTrue(FolderImportParser.parse("123_Tea_1_-1_0_0.jpg").error!!.contains("Price"))
+        assertTrue(FolderImportParser.parse("123_Tea_1_-1_0_0.jpg").error!!.contains("Walk-in"))
+        assertTrue(FolderImportParser.parse("123_Tea_1_10_-1_0.jpg").error!!.contains("Member"))
+        assertTrue(FolderImportParser.parse("123_Tea_1_10_0_-1.jpg").error!!.contains("VIP"))
         assertTrue(FolderImportParser.parse("b@d_Tea_1_10_0_0.jpg").error!!.contains("barcode"))
         assertTrue(FolderImportParser.parse("123_Tea_1_extra_long_leaf_tea_12.50_0_0.jpg").ok)
     }

@@ -23,7 +23,7 @@ object ReceiptFormatter {
         sb.appendLine("Receipt: ${record.receiptNo}")
         sb.appendLine("Date:    ${record.createdAt}")
         sb.appendLine("Cashier: ${record.cashierName.ifBlank { "Staff" }}")
-        sb.appendLine("Price:   Price ${record.priceTier}")
+        sb.appendLine("Price:   ${PriceTier.label(record.priceTier)}")
         sb.appendLine("-".repeat(42))
         for (line in record.lines) {
             sb.appendLine(line.description)

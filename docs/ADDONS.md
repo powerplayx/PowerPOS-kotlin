@@ -49,7 +49,7 @@ Two variants of the same product are the same line only when the full key matche
 round2(product.priceForTier(tier) + round2(sum(selected option prices)))
 ```
 
-The tier price uses PowerPOS’s fallback rule: Price 2/3 falls back to Price 1 when set to 0. The option total is part of the item price, so it is included before the bill discount, service charge and VAT. `Totals.compute` follows the same order as the online checkout: subtotal − discount, then service charge on the net, then VAT on net + service charge.
+The tier price uses PowerPOS’s fallback rule: Member and VIP fall back to Walk-in when set to 0. The numeric tier values (1 = Walk-in, 2 = Member, 3 = VIP) and database columns are unchanged; only the user-facing labels were renamed. The option total is part of the item price, so it is included before the bill discount, service charge and VAT. `Totals.compute` follows the same order as the online checkout: subtotal − discount, then service charge on the net, then VAT on net + service charge.
 
 ## Editor rules
 

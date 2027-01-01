@@ -75,6 +75,7 @@ import com.powerpos.mobile.domain.OptionDraft
 import com.powerpos.mobile.domain.OptionRules
 import com.powerpos.mobile.domain.Product
 import com.powerpos.mobile.domain.ProductCode
+import com.powerpos.mobile.domain.PriceTier
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
 import com.powerpos.mobile.ui.components.ConfirmDialog
@@ -314,9 +315,9 @@ fun ProductEditorDialog(
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NumberField("Price 1", price1, { price1 = it; error = null }, Modifier.weight(1f))
-                        NumberField("Price 2", price2, { price2 = it; error = null }, Modifier.weight(1f))
-                        NumberField("Price 3", price3, { price3 = it; error = null }, Modifier.weight(1f))
+                        NumberField(PriceTier.label(1), price1, { price1 = it; error = null }, Modifier.weight(1f))
+                        NumberField(PriceTier.label(2), price2, { price2 = it; error = null }, Modifier.weight(1f))
+                        NumberField(PriceTier.label(3), price3, { price3 = it; error = null }, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -324,7 +325,7 @@ fun ProductEditorDialog(
                         Spacer(Modifier.weight(1f))
                     }
                     Text(
-                        "Price 2 and Price 3 fall back to Price 1 when set to 0.",
+                        "${PriceTier.label(2)} and ${PriceTier.label(3)} fall back to ${PriceTier.label(1)} when set to 0.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 3.dp),
@@ -535,9 +536,9 @@ fun ProductEditorDialog(
                             try {
                                 val qty = parseField("Stock quantity", stock)
                                 val low = parseField("Low-stock level", lowStock)
-                                val p1 = parseField("Price 1", price1)
-                                val p2 = parseField("Price 2", price2)
-                                val p3 = parseField("Price 3", price3)
+                                val p1 = parseField(PriceTier.label(1), price1)
+                                val p2 = parseField(PriceTier.label(2), price2)
+                                val p3 = parseField(PriceTier.label(3), price3)
                                 val productCost = parseField("Cost", cost)
                                 if (low < 0) throw IllegalArgumentException("Low-stock level cannot be negative.")
                                 if (p1 < 0 || p2 < 0 || p3 < 0 || productCost < 0) throw IllegalArgumentException("Prices and cost cannot be negative.")

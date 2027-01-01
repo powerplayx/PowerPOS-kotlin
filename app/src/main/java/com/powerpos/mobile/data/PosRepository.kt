@@ -31,6 +31,7 @@ import com.powerpos.mobile.domain.PendingItem
 import com.powerpos.mobile.domain.Product
 import com.powerpos.mobile.domain.ProductDeleteResult
 import com.powerpos.mobile.domain.ProductOption
+import com.powerpos.mobile.domain.PriceTier
 import com.powerpos.mobile.domain.ReportDay
 import com.powerpos.mobile.domain.ReportLowStock
 import com.powerpos.mobile.domain.ReportPayment
@@ -1224,7 +1225,17 @@ class PosRepository(context: Context) {
                     put("updated_at", now)
                 }
                 db.update("products", update, "id = ?", arrayOf(line.product.id.toString()))
-                addMovement(shop.id, line.product.id, userId, "sale", -line.qty, newQty, receiptNo, "Sold at Price $normalizedTier", now)
+                addMovement(
+                    shop.id,
+                    line.product.id,
+                    userId,
+                    "sale",
+                    -line.qty,
+                    newQty,
+                    receiptNo,
+                    "Sold at ${PriceTier.label(normalizedTier)}",
+                    now,
+                )
             }
             db.setTransactionSuccessful()
         } finally {

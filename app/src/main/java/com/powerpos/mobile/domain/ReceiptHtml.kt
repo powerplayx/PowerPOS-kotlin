@@ -79,7 +79,7 @@ object ReceiptHtml {
             appendLine("        <tr><td class=\"label\">Receipt:</td><td><strong>${multiline(record.receiptNo)}</strong></td></tr>")
             appendLine("        <tr><td class=\"label\">Date:</td><td>${multiline(record.createdAt)}</td></tr>")
             appendLine("        <tr><td class=\"label\">Cashier:</td><td>${multiline(record.cashierName.ifBlank { "Staff" })}</td></tr>")
-            appendLine("        <tr><td class=\"label\">Price:</td><td>Price ${record.priceTier}</td></tr>")
+            appendLine("        <tr><td class=\"label\">Price:</td><td>${PriceTier.label(record.priceTier)}</td></tr>")
             appendLine("      </tbody>")
             appendLine("    </table>")
             appendLine("    <div class=\"rule\"></div>")

@@ -83,6 +83,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.PowerPosApp
 import com.powerpos.mobile.domain.Money
+import com.powerpos.mobile.domain.PriceTier
 import com.powerpos.mobile.ui.components.ReceiptDialog
 import com.powerpos.mobile.ui.components.ShopLogoImage
 import com.powerpos.mobile.ui.components.UpdateDialog
@@ -521,7 +522,7 @@ private fun PosDrawer(state: AppUiState, viewModel: PosViewModel, onClose: () ->
                 Column(modifier = Modifier.weight(1f)) {
                     Text(state.user?.fullName.orEmpty(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${state.user?.roleLabel ?: "Cashier"} · Price ${state.tier}",
+                        "${state.user?.roleLabel ?: "Cashier"} · ${PriceTier.label(state.tier)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

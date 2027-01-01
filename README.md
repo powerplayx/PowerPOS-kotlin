@@ -4,11 +4,11 @@ A native Android, offline-first point-of-sale app rewritten in **Kotlin + Jetpac
 
 This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the Honor X7 test device; this app installs beside it as `com.powerpos.mobile.kotlin`.
 
-**Version:** 2.7.0 (versionCode 20700)<br>
-**APK:** [PowerPOS-kotlin-2.7.0-debug.apk](dist/PowerPOS-kotlin-2.7.0-debug.apk)<br>
-**SHA-256:** `CC49BD904E435476C8E21AB7830DC62E959BBFB2AB50BAD501186C0A992D3AED`
+**Version:** 2.8.0 (versionCode 20800)<br>
+**APK:** [PowerPOS-kotlin-2.8.0-debug.apk](dist/PowerPOS-kotlin-2.8.0-debug.apk)<br>
+**SHA-256:** `1E16AA58A9F5C8F17E163F3FC1362D5D147F08914D97721A7306282BF3003833`
 
-**GitHub release:** [PowerPOS Kotlin 2.7.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.7.0)
+**GitHub release:** [PowerPOS Kotlin 2.8.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.8.0)
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
 
@@ -38,6 +38,10 @@ Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of
 |---|
 | ![Category deletion confirmation explaining that the category's products and stored photos will be permanently deleted](docs/screenshots/categories.png) |
 
+| Price tiers in the product editor (Honor X7) |
+|---|
+| ![Product editor showing the Walk-in, Member and VIP price fields](docs/screenshots/price-tiers.png) |
+
 ## Demo accounts
 
 | Username | Password | Role |
@@ -55,9 +59,9 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **English / Thai interface** — switch instantly with the **TH / EN** control in the top bar, the language pill on the sign-in card, or **Shop settings → LANGUAGE**. Buttons, labels, dialogs, counts and snackbar messages switch without restarting the app, and the preference is stored on the device. Product, category and shop text stays as entered, and the plain-text/HTML receipt body remains in English.
 - **Register** — responsive product grid with photos, category chips, search, camera barcode/QR scanning, manual barcode lookup, stock badges and a clear add-on count on every applicable product.
 - **Barcode and QR scanner** — The register's scan button opens a full-screen back-camera scanner and adds the matching active product, or opens its add-ons. The product editor has the same scan button inside its Barcode field. Decoding is local (CameraX frames and ZXing; no Play Services or network) for QR, Data Matrix, Code 128/39/93, Codabar, EAN-13/8, UPC-A/E and ITF. Scanned text is trimmed and matched case-insensitively against product barcodes; QR payloads are treated as product-code text. A result with no product returns to the register with the code in a message. A flashlight control appears when the camera has one, and **Enter code manually** stays available when camera permission is denied or the camera cannot start.
-- **Add-ons** — products with options open a “Choose add-ons” sheet. Tick any combination; the unit price updates immediately. Options stack on the selected Price 1/2/3 tier. Free options show as “Free”.
+- **Add-ons** — products with options open a “Choose add-ons” sheet. Tick any combination; the unit price updates immediately. Options stack on the selected **Walk-in**, **Member** or **VIP** price. Free options show as “Free”.
 - **Cart** — add-ons appear under each line with their extra price. A product with a different add-on combination is a separate line; re-adding the same combination increases that line. Tap **Add-ons** on a line to edit it, or tap the quantity to type an exact amount.
-- **Pricing** — subtotal, manager discount, service charge, VAT at every stage, Price 1/2/3 tiers with fallback to Price 1, and cash received/change. Discounts are calculated before service charge and VAT.
+- **Pricing** — subtotal, manager discount, service charge, VAT at every stage, **Walk-in**, **Member** and **VIP** price tiers, and cash received/change. **Member** and **VIP** fall back to **Walk-in** when set to 0. Discounts are calculated before service charge and VAT. The numeric tier values and database columns stay unchanged; only the labels were renamed.
 - **Hold and resume** — hold a bill with a short note. Add-on snapshots are stored in the held bill. Resuming validates every product and selected add-on and restores the live add-on price.
 - **Checkout** — cash, card, QR / PromptPay, bank transfer and other. PromptPay QR payloads are generated locally (EMVCo TLV + CRC-16) with ZXing; no Play Services or network is used. The repository validates products, option ids, stock and prices again before writing the sale.
 - **Stock** — checkout decrements stock, records a stock movement and keeps stock aggregation correct when the same product appears on several add-on variants in one sale.
@@ -158,13 +162,13 @@ app/src/main/java/com/powerpos/mobile/
   ui/components/UpdateDialog.kt   Update prompt, progress and installer handoff
 app/src/main/res/xml/update_paths.xml   FileProvider cache path for the update APK
 app/src/main/assets/              Seed archive, Sarabun fonts and the wide demo shop logo
-app/src/test/java/...             62 JUnit/Robolectric tests
+app/src/test/java/...             67 JUnit/Robolectric tests
 docs/ADDONS.md                    Add-on design notes
 docs/screenshots/                 Captured tablet screenshots
-dist/PowerPOS-kotlin-2.7.0-debug.apk
+dist/PowerPOS-kotlin-2.8.0-debug.apk
 ```
 
-The main source set is 42 Kotlin files (~13,100 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
+The main source set is 43 Kotlin files (~13,200 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
 
 ## Build
 
@@ -189,19 +193,20 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 
 Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tpro`), and the **Xiaomi Pad 5** (`mi5tablet`), as recorded in [AGENTS.md](AGENTS.md). The device passes recorded below cover all three designated devices.
 
-`testDebugUnitTest` runs 62 tests:
+`testDebugUnitTest` runs 67 tests:
 
 - `AddOnDomainTest` — option selection keys, deduplication, tier pricing, same/different combination merging, option editing and quantity merge, removed-option rejection, validation limits, tax/discount ordering.
 - `FolderImportTest` — PowerPOS-online-compatible filename parsing, stable auto barcodes, extra-underscore unit repair, invalid filenames, immediate-subfolder grouping and scan counts.
 - `BarcodeDecoderTest` — QR, Data Matrix, Code 128/39/93, EAN-13/8, UPC-A/E and ITF decoding, including quarter-turned camera frames.
 - `ProductCodeTest` — stored barcode validity, trimmed case-insensitive lookup and message summarization.
+- `PriceTierTest` — numeric tier values map to the Walk-in, Member and VIP labels, and unknown tiers fall back to Walk-in.
 - `CategoryRepositoryTest` — real SQLite/Robolectric category add/edit/delete, removal of active and inactive products, add-ons and app-private photos, retention of a shared photo, and preservation of sale history after its product is deleted.
 - `UtilitiesTest` — money rounding/formatting, photo filename parser, PromptPay CRC/payload, roles.
-- `ReceiptFormatterTest` — add-on names/prices and totals in receipts, paper preference fallback.
-- `ReceiptHtmlTest` — HTML5 document structure, 80 mm/A4 classes, optional shop-logo embedding, receipt and add-on data, escaping (including `<script>` and newlines), optional rows omitted.
+- `ReceiptFormatterTest` — add-on names/prices and totals in receipts, tier labels, paper preference fallback.
+- `ReceiptHtmlTest` — HTML5 document structure, 80 mm/A4 classes, optional shop-logo embedding, receipt and add-on data, tier labels, escaping (including `<script>` and newlines), optional rows omitted.
 - `RepositoryIntegrationTest` — real SQLite via Robolectric: demo seed and login, one-time demo logo seeding, logo upload/normalization/replacement/removal, logo path scoping, add-on snapshots through hold/resume, deactivation of removed options, stale-option checkout rejection, live price refresh, stock aggregation, sale snapshots, receipts, reports, CSV, product/option CRUD and category reassignment.
 - `FolderImportRepositoryTest` — real SQLite and app-private photos via Robolectric: new and mapped categories, product creation, barcode/description matching, filename and image validation, update-stock on/off, stock movements, image replacement cleanup and negative-stock rules.
-- `AppStringsTest` — English pass-through, Thai navigation/action labels including the shop-logo and scanner controls, dynamic counts and messages including category-deletion warnings, unchanged user-entered names, preserved surrounding whitespace, and language-key fallback.
+- `AppStringsTest` — English pass-through, Thai navigation/action labels including the shop-logo, scanner and price-tier controls, dynamic counts and messages including category-deletion warnings, unchanged user-entered names, preserved surrounding whitespace, and language-key fallback.
 - `UpdateManagerTest` — release version comparison, APK asset selection, release parsing, malformed/insecure payload rejection and download-size formatting.
 
 The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) from an installed 2.0.99 build: automatic discovery of the GitHub release, update dialog, HTTPS download, package/version verification, the Android “Install unknown apps” permission screen, return to the app, package-installer confirmation, and a successful in-place upgrade to 2.1.0 (versionCode 20100). The same Honor X7 pass covered its short landscape register, login, add-ons, cart, hold/resume, checkout, receipt, print preview, product editor, category manager, settings and drawer sign-out. No crashes were logged.
@@ -224,9 +229,11 @@ On 2027-01-01 the 2.6.0 build was installed in place on all three designated dev
 
 On 2027-01-01 the 2.7.0 build was installed in place on all three designated devices without clearing app data. On each device a temporary **Seasonal** category was added, filled with a product photo, renamed to **Seasonal Sale**, and deleted through the Categories screen after the new destructive confirmation. On the Honor X7 and Xiaomi Pad 5 the product was imported from a one-image folder into the new category; on the Mi 10T Pro it was created in the product editor with a photo. On every device the active catalogue moved 503 → 504 → 503 products, categories 27 → 28 → 27, and stored product-image files 503 → 504 → 503. SQLite queries after deletion found no category row and no product row (active or inactive) for the fixture, and the photo file was absent. The confirmation stated that the product and stored photos would be permanently deleted while sales history is kept; sale-history retention, add-on cleanup and shared-photo protection are covered by `CategoryRepositoryTest`. The temporary fixture folder and photo were removed from the devices. No PowerPOS crashes were logged.
 
-The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS; the 2.5.0, 2.6.0 and 2.7.0 updates were installed in place with the same method. See [AGENTS.md](AGENTS.md).
+On 2027-01-01 the 2.8.0 build was installed in place on all three designated devices without clearing app data. On each device, the product editor showed the **Walk-in**, **Member** and **VIP** price fields and the fallback note, the product catalogue showed **Walk-in** prices, the register cart exposed **Walk-in / Member / VIP** tier chips, the drawer showed `Administrator · Walk-in`, and an existing sale receipt showed `Price:   Walk-in`. On the Honor X7 the Pad Thai add-on sheet read “…and to the Walk-in price.” and a temporary held bill for Table 4 showed the **Walk-in** pill in Pending bills before it was deleted. The temporary cart and held bill were removed; sales stayed at 3 (Honor X7), 2 (Xiaomi Pad 5) and 1 (Xiaomi Mi 10T Pro), with no held bills left. No PowerPOS crashes were logged.
 
-The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, 2.2.0, 2.3.0, 2.4.1, 2.5.0, 2.6.0 and 2.7.0 on 2027-01-01.
+The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS; the 2.5.0, 2.6.0, 2.7.0 and 2.8.0 updates were installed in place with the same method. See [AGENTS.md](AGENTS.md).
+
+The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, 2.2.0, 2.3.0, 2.4.1, 2.5.0, 2.6.0, 2.7.0 and 2.8.0 on 2027-01-01.
 
 ## Data
 

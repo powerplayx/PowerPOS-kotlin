@@ -68,3 +68,11 @@ Do not substitute an emulator or any other device.
 - The confirmation and success messages must continue to state that the category's products and stored photos are permanently deleted and that sales history is kept. There is no category-level image field; "category photos" means the product photos assigned to its products.
 - Device passes should add a temporary category, add or import a product with a photo, edit the category, delete it, and verify the active product/category counts return to baseline, no product row (including inactive) remains, and the photo file count drops by the deleted products' unshared images. Remove temporary fixture folders, categories and photos afterwards. On the Mi the image picker is a reliable way to attach the fixture photo to a product created in the editor.
 - The temporary Mi UiAutomator runner can emit `FATAL EXCEPTION: UiAutomation` / `Bad file descriptor` in its own process while driving the UI. Check the PID/process name: this is the helper, not PowerPOS; retry the action.
+
+## Price tiers
+
+- The three stored price tiers are numeric: `price_tier` 1 = **Walk-in**, 2 = **Member**, 3 = **VIP**. Keep those values and the fallback logic unchanged (Member and VIP fall back to Walk-in when set to 0). Only the user-facing labels changed from Price 1/2/3.
+- Use `PriceTier.label(tier)` in `com.powerpos.mobile.domain.PriceTier` for all displayed tier names, including the product editor fields and validation messages, the register and cart chips, add-on guidance, held-bill pills, product price summaries, receipt metadata, stock movement notes, and the drawer and settings account lines.
+- Thai labels are Walk-in (unchanged), Member → สมาชิก and VIP → VIP. The dynamic role, product-summary, add-on and default-tier messages translate the tier through `tier()` in `ThaiTranslations`.
+- The add/import filename format (`price1_price2_price3`) and database columns keep their numeric names. Folder-import validation errors use the customer labels: Walk-in, Member and VIP.
+- Device passes should open the product editor and confirm the three fields, check the register/cart tier chips and catalogue summary, and open a receipt to confirm its `Price:` value shows Walk-in, Member or VIP. Refresh the `add-ons.png`, `pending.png` and `receipt.png` screenshots when their visible tier labels change.

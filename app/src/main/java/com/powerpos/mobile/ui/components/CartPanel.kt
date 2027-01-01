@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Money
+import com.powerpos.mobile.domain.PriceTier
 import com.powerpos.mobile.domain.Totals
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
@@ -98,7 +99,7 @@ fun CartPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Pill("Price ${state.tier}")
+            Pill(PriceTier.label(state.tier))
             if (state.cart.isNotEmpty()) {
                 TextButton(onClick = { showClear = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
                     Text("Clear", color = BrandDark)
@@ -115,7 +116,7 @@ fun CartPanel(
                 FilterChip(
                     selected = state.tier == priceTier,
                     onClick = { viewModel.setTier(priceTier) },
-                    label = { Text("Price $priceTier", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text(PriceTier.label(priceTier), style = MaterialTheme.typography.labelMedium) },
                     modifier = Modifier.weight(1f),
                 )
             }
