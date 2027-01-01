@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.powerpos.mobile.BuildConfig
 import com.powerpos.mobile.PowerPosApp
+import com.powerpos.mobile.domain.BackupFolderName
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.ProductBackupName
 import org.json.JSONObject
@@ -89,10 +90,11 @@ class BackupZipRepositoryTest {
             if (!file.isFile || !file.path.startsWith(root.path + File.separator)) continue
             if (!seenImages.add(file.path)) continue
             val baseName = ProductBackupName.forProduct(product)
-            var entry = "products/" + baseName
+            val prefix = "products/" + BackupFolderName.forCategory(product.categoryName) + "/"
+            var entry = prefix + baseName
             var sequence = 2
             while (entry in result) {
-                entry = "products/" + baseName.removeSuffix(".jpg") + "-$sequence.jpg"
+                entry = prefix + baseName.removeSuffix(".jpg") + "-$sequence.jpg"
                 sequence++
             }
             result[entry] = file
@@ -260,7 +262,8 @@ class BackupZipRepositoryTest {
             userId = admin.id,
         )
         val result = repo.createBackupZip()
-        val entryName = "products/" + ProductBackupName.forProduct(updated)
+        val entryName = "products/" + BackupFolderName.forCategory(updated.categoryName) + "/" +
+            ProductBackupName.forProduct(updated)
         try {
             ZipFile(result.file, Charsets.UTF_8).use { zip ->
                 val entry = zip.getEntry(entryName)
@@ -272,6 +275,47 @@ class BackupZipRepositoryTest {
                 )
                 val productEntries = zip.entries().asSequence().map { it.name }.filter { it.startsWith("products/") }.toList()
                 assertEquals(productEntries.size, productEntries.toSet().size)
+            }
+        } finally {
+            result.file.delete()
+        }
+    }
+
+    @Test
+    fun groupsProductPhotosIntoCategoryFoldersWithAnUncategorisedFolder() {
+        val products = repo.getProducts(shop.id, includeInactive = true)
+        val distinct = products
+            .filter { it.imagePath.isNotBlank() }
+            .distinctBy { File(it.imagePath).canonicalPath }
+        val categorised = distinct.first { it.categoryName.isNotBlank() }
+        val other = distinct.first { it.id != categorised.id }
+        val moved = repo.saveProduct(
+            other.copy(categoryId = null),
+            optionRows = null,
+            isNew = false,
+            allowNegativeStock = true,
+            userId = admin.id,
+        )
+        val result = repo.createBackupZip()
+        try {
+            ZipFile(result.file, Charsets.UTF_8).use { zip ->
+                val names = zip.entries().asSequence().map { it.name }
+                    .filter { it.startsWith("products/") }
+                    .toList()
+                val expectedCategorised = "products/" +
+                    BackupFolderName.forCategory(categorised.categoryName) + "/" +
+                    ProductBackupName.forProduct(categorised)
+                val expectedUncategorised = "products/Uncategorised/" + ProductBackupName.forProduct(moved)
+                assertTrue("Missing category-folder photo: $expectedCategorised", expectedCategorised in names)
+                assertTrue("Missing Uncategorised-folder photo: $expectedUncategorised", expectedUncategorised in names)
+                val folders = names.map { it.split("/") }.filter { it.size == 3 }.map { it[1] }.toSet()
+                assertTrue("Expected multiple category folders, got $folders", folders.size > 1)
+                assertTrue("Uncategorised folder is missing: $folders", "Uncategorised" in folders)
+                assertTrue(
+                    "Product files remain directly under products/: " +
+                        names.filter { it.split("/").size == 2 }.take(3),
+                    names.none { it.split("/").size == 2 },
+                )
             }
         } finally {
             result.file.delete()

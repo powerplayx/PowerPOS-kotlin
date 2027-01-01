@@ -110,7 +110,7 @@ class BackupZipTest {
         try {
             val database = File(root, "snapshot.db").apply { writeBytes(byteArrayOf(1, 2, 3)) }
             val photo = File(root, "photo.jpg").apply { writeBytes(byteArrayOf(4, 5, 6, 7)) }
-            val entryName = "products/885100100001_ข้าวผัด 宫保鸡丁 كباب Привет ラーメン 🍜_1_จาน_139.00_0.00_0.00.jpg"
+            val entryName = "products/จาน/885100100001_ข้าวผัด 宫保鸡丁 كباب Привет ラーメン 🍜_1_จาน_139.00_0.00_0.00.jpg"
             val output = File(root, "backup.zip")
 
             BackupZip.write(

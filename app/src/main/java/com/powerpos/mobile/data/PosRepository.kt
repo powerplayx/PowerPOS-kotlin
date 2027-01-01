@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Base64
 import com.powerpos.mobile.BuildConfig
+import com.powerpos.mobile.domain.BackupFolderName
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Category
@@ -1045,8 +1046,10 @@ class PosRepository(
         val assets = sortedMapOf<String, BackupZipAsset>()
         val seenImages = mutableSetOf<String>()
         db.rawQuery(
-            "SELECT id, barcode, description, qty, unit, price1, price2, price3, image_path " +
-                "FROM products WHERE image_path <> '' ORDER BY id",
+            "SELECT p.id, p.barcode, p.description, p.qty, p.unit, p.price1, p.price2, p.price3, " +
+                "p.image_path, c.name AS category_name " +
+                "FROM products p LEFT JOIN categories c ON c.id = p.category_id " +
+                "WHERE p.image_path <> '' ORDER BY p.id",
             null,
         ).use { cursor ->
             while (cursor.moveToNext()) {
@@ -1064,10 +1067,12 @@ class PosRepository(
                     price3 = cursor.dbl("price3"),
                 )
                 val baseName = ProductBackupName.forProduct(product)
-                var entryName = BackupZip.PRODUCTS_PREFIX + baseName
+                val folder = BackupFolderName.forCategory(cursor.text("category_name"))
+                val prefix = BackupZip.PRODUCTS_PREFIX + folder + "/"
+                var entryName = prefix + baseName
                 var sequence = 2
                 while (entryName in assets) {
-                    entryName = BackupZip.PRODUCTS_PREFIX + baseName.removeSuffix(".jpg") + "-$sequence.jpg"
+                    entryName = prefix + baseName.removeSuffix(".jpg") + "-$sequence.jpg"
                     sequence++
                 }
                 assets[entryName] = BackupZipAsset(entryName, file)
