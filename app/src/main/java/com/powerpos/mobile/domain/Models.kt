@@ -163,6 +163,7 @@ data class PendingItem(
 
 data class PendingBill(
     val id: Long = 0,
+    val runNumber: Int = 0,
     val userId: Long = 0,
     val cashierName: String = "",
     val note: String = "",

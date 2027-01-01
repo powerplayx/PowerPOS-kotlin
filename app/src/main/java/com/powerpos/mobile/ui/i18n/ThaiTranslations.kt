@@ -185,8 +185,9 @@ internal object ThaiTranslations {
         "Hold" to "พักบิล",
         "Hold bill" to "พักบิล",
         "Hold this bill" to "พักบิลนี้",
-        "Bill note (optional)" to "หมายเหตุบิล (ไม่บังคับ)",
-        "Add a short note so the bill is easy to find in Pending bills. Add-ons stay with their lines." to "เพิ่มหมายเหตุสั้น ๆ เพื่อให้หาบิลได้ง่ายในบิลที่พักไว้ ส่วนเสริมจะยังอยู่กับรายการ",
+        "Short note (optional)" to "หมายเหตุสั้น ๆ (ไม่บังคับ)",
+        "Enter a short note to identify the customer. Leave it blank to use today's auto run number. Add-ons stay with their lines." to "ใส่หมายเหตุสั้น ๆ เพื่อระบุลูกค้า หากเว้นว่างจะใช้เลขรันอัตโนมัติของวันนี้ ส่วนเสริมจะยังอยู่กับรายการ",
+        "Customer name, table no. or note" to "ชื่อลูกค้า หมายเลขโต๊ะ หรือบันทึก",
         "Clear this order?" to "ล้างรายการนี้?",
         "Every line, including its add-ons, will be removed. Held bills are not affected." to "ทุกรายการรวมถึงส่วนเสริมจะถูกลบ บิลที่พักไว้ไม่ได้รับผลกระทบ",
         "Bill discount" to "ส่วนลดบิล",
@@ -412,7 +413,7 @@ internal object ThaiTranslations {
         // Pending bills and receipts
         "Held bills" to "บิลที่พักไว้",
         "No held bills" to "ไม่มีบิลที่พักไว้",
-        "Open an order on the register and choose Hold. A short note makes it easy to find here, and the selected add-ons travel with each line." to "เปิดรายการที่หน้าขายแล้วเลือกพักบิล ใส่หมายเหตุสั้น ๆ เพื่อให้หาง่ายที่นี่ ส่วนเสริมที่เลือกจะไปกับแต่ละรายการ",
+        "Open an order on the register and choose Hold. Add a short note to identify the customer, or leave it blank to use the day's auto run number. Add-ons travel with each line." to "เปิดรายการที่หน้าขายแล้วเลือกพักบิล ใส่หมายเหตุสั้น ๆ เพื่อระบุลูกค้า หรือเว้นว่างเพื่อใช้เลขรันอัตโนมัติของวันนั้น ส่วนเสริมที่เลือกจะไปกับแต่ละรายการ",
         "Resume a bill to bring it back to the register with its add-ons intact." to "ทำต่อบิลเพื่อนำกลับไปที่หน้าขายพร้อมส่วนเสริมเดิม",
         "Resuming checks that every product and selected add-on is still active. A bill with a removed add-on stays here so you can inspect and delete it." to "การทำต่อจะตรวจสอบว่าสินค้าและส่วนเสริมที่เลือกยังใช้งานอยู่ หากส่วนเสริมถูกนำออก บิลจะยังอยู่ที่นี่เพื่อให้ตรวจสอบและลบได้",
         "Delete bill" to "ลบบิล",
@@ -522,7 +523,6 @@ internal object ThaiTranslations {
         "auto barcode" to "บาร์โค้ดอัตโนมัติ",
         "filename problem" to "ปัญหาชื่อไฟล์",
         "e.g. Birthday order" to "เช่น ออเดอร์วันเกิด",
-        "e.g. Table 4, no rush" to "เช่น โต๊ะ 4 ไม่รีบ",
     )
 
     private data class Rule(val pattern: Regex, val build: (MatchResult) -> String)

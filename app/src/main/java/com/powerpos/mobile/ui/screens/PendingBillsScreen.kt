@@ -99,7 +99,7 @@ fun PendingBillsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Mod
         if (state.pending.isEmpty()) {
             EmptyState(
                 title = "No held bills",
-                body = "Open an order on the register and choose Hold. A short note makes it easy to find here, and the selected add-ons travel with each line.",
+                body = "Open an order on the register and choose Hold. Add a short note to identify the customer, or leave it blank to use the day's auto run number. Add-ons travel with each line.",
                 icon = { Icon(Icons.Outlined.PauseCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                 modifier = Modifier.weight(1f),
             )
@@ -126,7 +126,7 @@ fun PendingBillsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Mod
 
     toDelete?.let { bill ->
         ConfirmDialog(
-            title = "Delete held bill #${bill.id}?",
+            title = "Delete held bill #${bill.displayNumber()}?",
             message = "The held items and their add-ons will be discarded. Completed sales are not affected.",
             confirmLabel = "Delete bill",
             destructive = true,
@@ -156,7 +156,7 @@ private fun PendingCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill("Bill #${bill.id}")
+                Pill("Bill #${bill.displayNumber()}")
                 Spacer(Modifier.width(8.dp))
                 Pill(
                     PriceTier.label(bill.priceTier),
@@ -266,3 +266,5 @@ private fun PendingCard(
         }
     }
 }
+
+private fun PendingBill.displayNumber(): Long = if (runNumber > 0) runNumber.toLong() else id

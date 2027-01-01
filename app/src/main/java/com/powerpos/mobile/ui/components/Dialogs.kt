@@ -60,7 +60,7 @@ fun HoldBillDialog(
         text = {
             Column {
                 Text(
-                    "Add a short note so the bill is easy to find in Pending bills. Add-ons stay with their lines.",
+                    "Enter a short note to identify the customer. Leave it blank to use today's auto run number. Add-ons stay with their lines.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -68,8 +68,8 @@ fun HoldBillDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { if (it.length <= 80) note = it },
-                    label = { Text("Bill note (optional)") },
-                    placeholder = { Text("e.g. Table 4, no rush") },
+                    label = { Text("Short note (optional)") },
+                    placeholder = { Text("Customer name, table no. or note") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

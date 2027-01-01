@@ -287,4 +287,42 @@ class RepositoryIntegrationTest {
         val outside = File(app.filesDir, "outside-logo.png").apply { writeBytes(source) }
         assertNull(ShopLogo.dataUri(app, outside.absolutePath))
     }
+
+    @Test
+    fun pendingBillsUsePerDayRunNumbersAndKeepIncreasingAfterDelete() {
+        val app = ApplicationProvider.getApplicationContext<PowerPosApp>()
+        app.deleteDatabase(PosRepository.DB_NAME)
+        File(app.filesDir, "products").deleteRecursively()
+        File(app.filesDir, "shop").deleteRecursively()
+        val repo = PosRepository(app)
+        repo.initialize()
+
+        val shop = repo.getShop()!!
+        val admin = repo.authenticate("admin", "admin123")!!
+        val padThai = repo.getProducts(shop.id).first { it.description == "Pad Thai" }
+        val cart = CartEngine.add(emptyList(), padThai, emptyList())
+
+        val first = repo.holdBill(shop.id, admin.id, 1, cart, 0.0, "Table 4", "2027-01-01 09:00:00")
+        assertEquals(1, first.runNumber)
+        assertEquals("Table 4", first.note)
+
+        val second = repo.holdBill(shop.id, admin.id, 1, cart, 0.0, "   ", "2027-01-01 10:00:00")
+        assertEquals(2, second.runNumber)
+        assertEquals("", second.note)
+
+        // Resuming or deleting bills must not lower the next run number for the day.
+        repo.resumePending(shop.id, first.id)
+        repo.deletePending(shop.id, second.id)
+        val third = repo.holdBill(shop.id, admin.id, 1, cart, 0.0, "", "2027-01-01 11:00:00")
+        assertEquals(3, third.runNumber)
+        assertEquals("", third.note)
+
+        val nextDay = repo.holdBill(shop.id, admin.id, 1, cart, 0.0, "Next day", "2027-01-02 08:00:00")
+        assertEquals(1, nextDay.runNumber)
+        assertEquals("Next day", nextDay.note)
+
+        val pending = repo.getPendingBills(shop.id)
+        assertEquals(listOf(1, 3), pending.map { it.runNumber }.sorted())
+        assertEquals("", pending.first { it.runNumber == 3 }.note)
+    }
 }

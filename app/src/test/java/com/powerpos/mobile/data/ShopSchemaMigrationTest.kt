@@ -28,13 +28,59 @@ class ShopSchemaMigrationTest {
             val columns = shopColumns(db)
             assertFalse("self_order_url" in columns)
             assertFalse("self_order_enabled" in columns)
-            assertEquals(10, db.version)
+            assertEquals(11, db.version)
+            val pendingColumns = mutableSetOf<String>()
+            db.rawQuery("PRAGMA table_info(pending_bills)", null).use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) pendingColumns += cursor.getString(nameIndex)
+            }
+            assertTrue("run_number" in pendingColumns)
+            assertEquals(1, tableCount(db, "pending_counters"))
             db.rawQuery("PRAGMA integrity_check", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("ok", cursor.getString(0))
             }
         } finally {
             db.close()
+        }
+    }
+
+    @Test
+    fun legacyPendingBillsAreBackfilledWithPerShopDayRunNumbers() {
+        val app = ApplicationProvider.getApplicationContext<PowerPosApp>()
+        val file = File(app.cacheDir, "pending-run-migration-test.db")
+        file.delete()
+        val db = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            db.execSQL(
+                "CREATE TABLE pending_bills (id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    "shop_id INTEGER NOT NULL, created_at TEXT NOT NULL)",
+            )
+            db.execSQL(
+                "INSERT INTO pending_bills (id, shop_id, created_at) VALUES " +
+                    "(7, 2, '2027-01-01 09:00:00'), (3, 1, '2027-01-01 08:00:00'), " +
+                    "(9, 1, '2027-01-01 09:00:00'), (4, 1, '2027-01-02 08:00:00'), " +
+                    "(8, 2, '2027-01-01 10:00:00')",
+            )
+
+            migratePendingRunNumbers(db)
+            migratePendingRunNumbers(db)
+
+            assertEquals(1, runNumber(db, 3))
+            assertEquals(2, runNumber(db, 9))
+            assertEquals(1, runNumber(db, 4))
+            assertEquals(1, runNumber(db, 7))
+            assertEquals(2, runNumber(db, 8))
+            assertEquals(2, counter(db, 1, "2027-01-01"))
+            assertEquals(1, counter(db, 1, "2027-01-02"))
+            assertEquals(2, counter(db, 2, "2027-01-01"))
+            db.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("ok", cursor.getString(0))
+            }
+        } finally {
+            db.close()
+            file.delete()
         }
     }
 
@@ -110,5 +156,29 @@ class ShopSchemaMigrationTest {
             while (cursor.moveToNext()) columns += cursor.getString(nameIndex)
         }
         return columns
+    }
+
+    private fun tableCount(db: SQLiteDatabase, table: String): Int {
+        db.rawQuery("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(table)).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            return cursor.getInt(0)
+        }
+    }
+
+    private fun runNumber(db: SQLiteDatabase, id: Long): Int {
+        db.rawQuery("SELECT run_number FROM pending_bills WHERE id = ?", arrayOf(id.toString())).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            return cursor.getInt(0)
+        }
+    }
+
+    private fun counter(db: SQLiteDatabase, shopId: Long, billDate: String): Int {
+        db.rawQuery(
+            "SELECT last_number FROM pending_counters WHERE shop_id = ? AND bill_date = ?",
+            arrayOf(shopId.toString(), billDate),
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            return cursor.getInt(0)
+        }
     }
 }

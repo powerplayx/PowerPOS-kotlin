@@ -123,9 +123,58 @@ internal fun removeSelfOrderColumns(db: SQLiteDatabase) {
     }
 }
 
+private const val PENDING_COUNTERS_TABLE =
+    "CREATE TABLE IF NOT EXISTS pending_counters (" +
+        "shop_id INTEGER NOT NULL, bill_date TEXT NOT NULL, last_number INTEGER NOT NULL DEFAULT 0, " +
+        "PRIMARY KEY (shop_id, bill_date))"
+
 /**
- * Offline SQLite store for PowerPOS. Schema version 10 removes the retired
- * self-order settings; older databases are upgraded in place.
+ * Upgrades pre-v11 held bills with a per-shop/day run number and recreates the
+ * matching daily counters. Existing bills are numbered in creation order per
+ * shop and local calendar day.
+ */
+internal fun migratePendingRunNumbers(db: SQLiteDatabase) {
+    val columns = mutableSetOf<String>()
+    db.rawQuery("PRAGMA table_info(pending_bills)", null).use { cursor ->
+        val nameIndex = cursor.getColumnIndexOrThrow("name")
+        while (cursor.moveToNext()) columns += cursor.getString(nameIndex)
+    }
+    if (columns.isNotEmpty() && "run_number" !in columns) {
+        db.execSQL("ALTER TABLE pending_bills ADD COLUMN run_number INTEGER NOT NULL DEFAULT 0")
+    }
+    db.execSQL(PENDING_COUNTERS_TABLE)
+    if (columns.isEmpty()) return
+
+    val bills = mutableListOf<Triple<Long, String, Long>>()
+    db.rawQuery(
+        "SELECT id, shop_id, substr(created_at, 1, 10) AS bill_date FROM pending_bills " +
+            "ORDER BY shop_id, bill_date, created_at, id",
+        null,
+    ).use { cursor ->
+        while (cursor.moveToNext()) {
+            bills += Triple(cursor.getLong(1), cursor.getString(2).orEmpty(), cursor.getLong(0))
+        }
+    }
+    val counters = mutableMapOf<Pair<Long, String>, Int>()
+    for ((shopId, billDate, id) in bills) {
+        val key = shopId to billDate
+        val next = (counters[key] ?: 0) + 1
+        counters[key] = next
+        db.execSQL("UPDATE pending_bills SET run_number = ? WHERE id = ?", arrayOf<Any>(next, id))
+    }
+    for ((key, lastNumber) in counters) {
+        val values = ContentValues().apply {
+            put("shop_id", key.first)
+            put("bill_date", key.second)
+            put("last_number", lastNumber)
+        }
+        db.insertWithOnConflict("pending_counters", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+}
+
+/**
+ * Offline SQLite store for PowerPOS. Schema version 11 adds the daily held-bill
+ * run number and its counter; older databases are upgraded in place.
  */
 class PosRepository(
     context: Context,
@@ -1308,7 +1357,18 @@ class PosRepository(
      * Holds the cart with add-on snapshots in `items_json`. The stored total is
      * subtotal minus discount; service charge and VAT are applied at checkout.
      */
-    fun holdBill(shopId: Long, userId: Long, tier: Int, lines: List<CartLine>, discount: Double, note: String): PendingBill {
+    fun holdBill(shopId: Long, userId: Long, tier: Int, lines: List<CartLine>, discount: Double, note: String): PendingBill =
+        holdBill(shopId, userId, tier, lines, discount, note, now())
+
+    internal fun holdBill(
+        shopId: Long,
+        userId: Long,
+        tier: Int,
+        lines: List<CartLine>,
+        discount: Double,
+        note: String,
+        heldAt: String,
+    ): PendingBill {
         require(lines.isNotEmpty()) { "Add at least one product before holding." }
         require(lines.size <= CartEngine.MAX_LINES) { "A bill can hold at most ${CartEngine.MAX_LINES} lines." }
         require(countPending(shopId) < 50) { "You have 50 pending bills. Resume or delete one first." }
@@ -1340,7 +1400,7 @@ class PosRepository(
         subtotal = Money.round2(subtotal)
         val finalDiscount = Money.round2(discount.coerceIn(0.0, subtotal))
         val cleanNote = note.trim().take(80)
-        val now = now()
+        val now = heldAt
         val orderStarted = if (orderStartedAt == Long.MAX_VALUE) now else dateTime(orderStartedAt)
         val values = ContentValues().apply {
             put("shop_id", shopId)
@@ -1356,9 +1416,30 @@ class PosRepository(
             put("created_at", now)
             put("updated_at", now)
         }
-        val id = db.insertOrThrow("pending_bills", null, values)
+        val billDate = now.take(10)
+        var id = 0L
+        var sequence = 0
+        db.beginTransaction()
+        try {
+            val current = scalarLong(
+                "SELECT last_number FROM pending_counters WHERE shop_id = $shopId AND bill_date = '$billDate'",
+            )
+            sequence = (current + 1).toInt()
+            val counter = ContentValues().apply {
+                put("shop_id", shopId)
+                put("bill_date", billDate)
+                put("last_number", sequence)
+            }
+            db.insertWithOnConflict("pending_counters", null, counter, SQLiteDatabase.CONFLICT_REPLACE)
+            values.put("run_number", sequence)
+            id = db.insertOrThrow("pending_bills", null, values)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
         return PendingBill(
             id = id,
+            runNumber = sequence,
             userId = userId,
             note = cleanNote,
             itemCount = Money.round3(itemCount),
@@ -2194,6 +2275,7 @@ class PosRepository(
         val json = c.text("items_json")
         return PendingBill(
             id = c.long("id"),
+            runNumber = c.long("run_number").toInt(),
             userId = c.long("user_id"),
             cashierName = c.text("cashier_name"),
             note = c.text("note"),
@@ -2328,12 +2410,15 @@ class PosRepository(
             }
             // Version 10 removes the self-order settings. pre-v10 tables still
             // carry the legacy columns; onOpen rebuilds `shops` without them.
+            if (oldVersion < 11) {
+                migratePendingRunNumbers(db)
+            }
         }
     }
 
     companion object {
         const val DB_NAME = "powerpos.db"
-        const val DB_VERSION = 10
+        const val DB_VERSION = 11
         private const val META_DEMO_LOGO_SEEDED = "demo_shop_logo_seeded"
 
         private const val PRODUCT_OPTIONS_TABLE =
@@ -2387,11 +2472,13 @@ class PosRepository(
                 shop_id INTEGER NOT NULL, sale_date TEXT NOT NULL, last_number INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (shop_id, sale_date));
             CREATE TABLE IF NOT EXISTS pending_bills (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+                id INTEGER PRIMARY KEY AUTOINCREMENT, run_number INTEGER NOT NULL DEFAULT 0,
+                shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, order_started_at TEXT NOT NULL,
                 price_tier INTEGER NOT NULL DEFAULT 1, discount REAL NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '',
                 customer_email TEXT NOT NULL DEFAULT '', item_count REAL NOT NULL DEFAULT 0, total REAL NOT NULL DEFAULT 0,
                 items_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+            ${PENDING_COUNTERS_TABLE};
             CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS order_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, user_id INTEGER,
