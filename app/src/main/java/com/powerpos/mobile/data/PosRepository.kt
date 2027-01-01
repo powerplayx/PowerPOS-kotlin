@@ -24,6 +24,7 @@ import com.powerpos.mobile.domain.OptionDraft
 import com.powerpos.mobile.domain.OptionRules
 import com.powerpos.mobile.domain.OptionSnapshot
 import com.powerpos.mobile.domain.OrderTotals
+import com.powerpos.mobile.domain.ProductCode
 import com.powerpos.mobile.domain.PendingBill
 import com.powerpos.mobile.domain.PendingItem
 import com.powerpos.mobile.domain.Product
@@ -365,10 +366,9 @@ class PosRepository(context: Context) {
         require(description.isNotEmpty()) { "Product description is required." }
         require(description.length <= 190) { "Product descriptions must be 190 characters or fewer." }
         if (barcode.isNotEmpty()) {
-            val valid = barcode.length in 1..64 &&
-                (barcode.first().isLetterOrDigit()) &&
-                barcode.all { it.isLetterOrDigit() || it == '.' || it == '-' }
-            require(valid) { "Barcode must be 1-64 characters using letters, numbers, dots or dashes." }
+            require(ProductCode.isValid(barcode)) {
+                "Barcode must be 1-64 characters using letters, numbers, dots or dashes."
+            }
         }
         if (!allowNegativeStock) require(product.qty >= 0) { "Stock cannot be negative for this shop." }
         require(product.price1 >= 0 && product.price2 >= 0 && product.price3 >= 0 && product.cost >= 0) {

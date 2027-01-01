@@ -1,5 +1,7 @@
 package com.powerpos.mobile.ui.screens
 
+import android.app.Activity
+import android.content.Intent
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -65,11 +68,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.powerpos.mobile.BarcodeScannerActivity
 import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.OptionDraft
 import com.powerpos.mobile.domain.OptionRules
 import com.powerpos.mobile.domain.Product
+import com.powerpos.mobile.domain.ProductCode
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
 import com.powerpos.mobile.ui.components.ConfirmDialog
@@ -142,6 +147,19 @@ fun ProductEditorDialog(
                         }
                     }
                 }
+            }
+        }
+    }
+    val scanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val code = ProductCode.normalize(
+                result.data?.getStringExtra(BarcodeScannerActivity.EXTRA_CODE).orEmpty(),
+            )
+            if (ProductCode.isValid(code)) {
+                barcode = code
+                error = null
+            } else {
+                error = "Barcode must be 1-64 characters using letters, numbers, dots or dashes."
             }
         }
     }
@@ -231,6 +249,18 @@ fun ProductEditorDialog(
                             onValueChange = { barcode = it; error = null },
                             label = { Text("Barcode") },
                             singleLine = true,
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        scanLauncher.launch(Intent(context, BarcodeScannerActivity::class.java))
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.QrCodeScanner,
+                                        contentDescription = "Scan barcode or QR",
+                                    )
+                                }
+                            },
                             modifier = Modifier.weight(1.25f),
                         )
                         OutlinedTextField(

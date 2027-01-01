@@ -4,11 +4,11 @@ A native Android, offline-first point-of-sale app rewritten in **Kotlin + Jetpac
 
 This is the working Kotlin replacement for [PowerPOS-mobile](https://github.com/powerplayx/PowerPOS-mobile). The original Java app and its data are left untouched on the Honor X7 test device; this app installs beside it as `com.powerpos.mobile.kotlin`.
 
-**Version:** 2.5.0 (versionCode 20500)<br>
-**APK:** [PowerPOS-kotlin-2.5.0-debug.apk](dist/PowerPOS-kotlin-2.5.0-debug.apk)<br>
-**SHA-256:** `C073ABA7599CADE518087ACFB8FED63C2B3B92E70B65BDC25D9874D2FA5CE58E`
+**Version:** 2.6.0 (versionCode 20600)<br>
+**APK:** [PowerPOS-kotlin-2.6.0-debug.apk](dist/PowerPOS-kotlin-2.6.0-debug.apk)<br>
+**SHA-256:** `D0F4DB93A05444CB830AB0B4847C48D5DD4A55FAFE9BFE7DC4862A4BA44055F9`
 
-**GitHub release:** [PowerPOS Kotlin 2.5.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.5.0)
+**GitHub release:** [PowerPOS Kotlin 2.6.0](https://github.com/powerplayx/PowerPOS-kotlin/releases/tag/v2.6.0)
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and other noncommercial use; commercial use requires a separate license.
 
@@ -16,7 +16,7 @@ The APK is built and signed with the local debug key. Replace it with a private 
 
 ## Screenshots
 
-Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of the three designated test devices. The others are the **Xiaomi Mi 10T Pro** (`mi10tpro`, model `M2007J3SG`, Android 12) and the **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13); see [AGENTS.md](AGENTS.md) for the testing rules.
+Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of the three designated test devices, except the product scanner screenshot, which was captured on the **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13). The third device is the **Xiaomi Mi 10T Pro** (`mi10tpro`, model `M2007J3SG`, Android 12); see [AGENTS.md](AGENTS.md) for the testing rules.
 
 | Register and fixed cart | Add-on chooser | Receipt with add-ons |
 |---|---|---|
@@ -29,6 +29,10 @@ Captured on the **Honor X7** (Honor Pad X7, model `JMS-L09`, Android 15), one of
 | Updates settings |
 |---|
 | ![Shop settings Updates card showing the installed version and latest check](docs/screenshots/updates.png) |
+
+| Product scanner (Xiaomi Pad 5) |
+|---|
+| ![Camera scanner showing the scan frame, flashlight control and manual-entry button over a product barcode](docs/screenshots/scanner.jpg) |
 
 ## Demo accounts
 
@@ -45,7 +49,8 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Sign in and roles** — PBKDF2-style stretched SHA-256 password hashes in the same `pbkdf2$iterations$salt$hash` format as the Java app. Administrators run the shop; Managers can edit products, add-ons and categories and apply discounts; Cashiers get the register, held bills, sales, reports and a read-only catalogue. Shop settings are Administrator-only in this build.
 - **Responsive layouts** — on short landscape screens such as the Honor X7 (533 dp tall) the register uses the full-width grid plus a bottom cart bar and scrollable cart sheet; the fixed side cart is used only when both width and height have room. Login switches to a side-by-side brand/card layout, and dialogs reserve room for the system navigation bar so action buttons stay visible.
 - **English / Thai interface** — switch instantly with the **TH / EN** control in the top bar, the language pill on the sign-in card, or **Shop settings → LANGUAGE**. Buttons, labels, dialogs, counts and snackbar messages switch without restarting the app, and the preference is stored on the device. Product, category and shop text stays as entered, and the plain-text/HTML receipt body remains in English.
-- **Register** — responsive product grid with photos, category chips, search, manual barcode lookup, stock badges and a clear add-on count on every applicable product.
+- **Register** — responsive product grid with photos, category chips, search, camera barcode/QR scanning, manual barcode lookup, stock badges and a clear add-on count on every applicable product.
+- **Barcode and QR scanner** — The register's scan button opens a full-screen back-camera scanner and adds the matching active product, or opens its add-ons. The product editor has the same scan button inside its Barcode field. Decoding is local (CameraX frames and ZXing; no Play Services or network) for QR, Data Matrix, Code 128/39/93, Codabar, EAN-13/8, UPC-A/E and ITF. Scanned text is trimmed and matched case-insensitively against product barcodes; QR payloads are treated as product-code text. A result with no product returns to the register with the code in a message. A flashlight control appears when the camera has one, and **Enter code manually** stays available when camera permission is denied or the camera cannot start.
 - **Add-ons** — products with options open a “Choose add-ons” sheet. Tick any combination; the unit price updates immediately. Options stack on the selected Price 1/2/3 tier. Free options show as “Free”.
 - **Cart** — add-ons appear under each line with their extra price. A product with a different add-on combination is a separate line; re-adding the same combination increases that line. Tap **Add-ons** on a line to edit it, or tap the quantity to type an exact amount.
 - **Pricing** — subtotal, manager discount, service charge, VAT at every stage, Price 1/2/3 tiers with fallback to Price 1, and cash received/change. Discounts are calculated before service charge and VAT.
@@ -56,7 +61,7 @@ The first launch creates the local SQLite database, the 27-product demo menu wit
 - **Shop logo** — Administrators can upload a wide rectangular PNG or JPG (up to 12 MB) in **Shop settings** and remove it later. Images are validated, capped at 1200 px per side and stored as app-private PNGs. The logo appears on the sign-in screen, in the navigation drawer, in the receipt preview and in the printed receipt. The demo shop ships with a wide **PowerPOS Demo Shop** banner; the seed runs once per shop, so removing it stays removed.
 - **Sales** — today’s revenue, bill count and average bill, recent receipts with an **Add-ons** marker, receipt reopen, and CSV export.
 - **Reports** — today / last 7 days / this month; revenue, items, average bill, items with add-ons and add-on item revenue; takings breakdown; daily bars, payment mix, top products and low-stock list.
-- **Products and add-ons** — search, create and edit products, prices, stock, category, photo picker, and an add-on row editor with up to 20 options per product.
+- **Products and add-ons** — search, create and edit products, prices, stock, category, photo picker, camera barcode capture, and an add-on row editor with up to 20 options per product.
 - **Import from folder** — Administrators and Managers choose a folder with Android’s folder picker. Each immediate subfolder becomes or maps to a category, and its JPGs are parsed from `barcode_description_qty_[unit_]price1_price2_price3.jpg`. A missing barcode gets a stable `CNN-AUTO-…` barcode, and extra underscores before the three prices are repaired into the unit, matching PowerPOS-online. Review per-folder counts and filename issues, choose destination categories, optionally update stock for existing products, then see a created / updated / issue report. Photos are copied into app-private storage; root-level images and folders without JPGs are ignored.
 - **Categories** — add, rename, recolour or delete. Deleting a category moves its products to Uncategorised; it does not delete products or sales history.
 - **Pending bills** — inspect the note, item lines and selected add-ons; resume or delete a held bill.
@@ -117,6 +122,7 @@ Seeded examples: **Thai Iced Tea** (Extra shot +฿15, Oat milk +฿20, Less swe
 ```text
 app/src/main/java/com/powerpos/mobile/
   MainActivity.kt                 Compose entry activity
+  BarcodeScannerActivity.kt       Full-window camera scanner; returns a code or manual-entry result
   PowerPosApp.kt                  Application, repository owner, last-crash file
   data/PosRepository.kt           SQLite schema v6, seed, demo logo, auth, products,
                                   options, holds, resume, checkout, reports, CSV
@@ -126,6 +132,8 @@ app/src/main/java/com/powerpos/mobile/
     Models.kt                     Product, ProductOption, OptionSnapshot, CartLine, ...
     Money.kt                      Rounding, formatting, order totals
     CartEngine.kt                 Combination keys, merging, option rules
+    BarcodeDecoder.kt             Local ZXing decoder for camera luminance frames
+    ProductCode.kt                Stored barcode rule and case-insensitive product lookup
     ImageParser.kt                PHP/Java-compatible photo filename parser
     FolderImport.kt               Folder filename repair, scan, report models
     PromptPay.kt                  EMVCo PromptPay payload and CRC-16
@@ -135,8 +143,9 @@ app/src/main/java/com/powerpos/mobile/
   ui/AppRoot.kt                   Navigation drawer, top bar, snackbars, crash notice
   ui/components/                  Add-on sheet, cart, checkout, receipt dialog and
                                   HTML5 receipt printer, dialogs
-  ui/screens/                     Login, Register, Pending, Products, ProductEditor,
-                                  CategoryManager, FolderImport, Sales, Reports, Settings
+  ui/screens/                     Login, Register, BarcodeScanner, Pending, Products,
+                                  ProductEditor, CategoryManager, FolderImport, Sales,
+                                  Reports, Settings
   ui/i18n/AppLanguage.kt           Persisted EN/TH language and AppStrings
   ui/i18n/LocalizedText.kt         Compose Text wrapper that applies translations
   ui/i18n/ThaiTranslations.kt      Thai dictionary and dynamic-message rules
@@ -145,13 +154,13 @@ app/src/main/java/com/powerpos/mobile/
   ui/components/UpdateDialog.kt   Update prompt, progress and installer handoff
 app/src/main/res/xml/update_paths.xml   FileProvider cache path for the update APK
 app/src/main/assets/              Seed archive, Sarabun fonts and the wide demo shop logo
-app/src/test/java/...             50 JUnit/Robolectric tests
+app/src/test/java/...             59 JUnit/Robolectric tests
 docs/ADDONS.md                    Add-on design notes
 docs/screenshots/                 Captured tablet screenshots
-dist/PowerPOS-kotlin-2.5.0-debug.apk
+dist/PowerPOS-kotlin-2.6.0-debug.apk
 ```
 
-The main source set is 38 Kotlin files (~12,300 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
+The main source set is 42 Kotlin files (~13,000 lines) with no Java source files. Its only WebView use is the off-screen renderer for the HTML5 receipt printout; the app UI is Compose.
 
 ## Build
 
@@ -176,16 +185,18 @@ $env:GRADLE_USER_HOME = 'C:\Works\_toolchains\gradle-home'
 
 Designated test devices are the **Honor X7**, the **Xiaomi Mi 10T Pro** (`mi10tpro`), and the **Xiaomi Pad 5** (`mi5tablet`), as recorded in [AGENTS.md](AGENTS.md). The device passes recorded below cover all three designated devices.
 
-`testDebugUnitTest` runs 50 tests:
+`testDebugUnitTest` runs 59 tests:
 
 - `AddOnDomainTest` — option selection keys, deduplication, tier pricing, same/different combination merging, option editing and quantity merge, removed-option rejection, validation limits, tax/discount ordering.
 - `FolderImportTest` — PowerPOS-online-compatible filename parsing, stable auto barcodes, extra-underscore unit repair, invalid filenames, immediate-subfolder grouping and scan counts.
+- `BarcodeDecoderTest` — QR, Data Matrix, Code 128/39/93, EAN-13/8, UPC-A/E and ITF decoding, including quarter-turned camera frames.
+- `ProductCodeTest` — stored barcode validity, trimmed case-insensitive lookup and message summarization.
 - `UtilitiesTest` — money rounding/formatting, photo filename parser, PromptPay CRC/payload, roles.
 - `ReceiptFormatterTest` — add-on names/prices and totals in receipts, paper preference fallback.
 - `ReceiptHtmlTest` — HTML5 document structure, 80 mm/A4 classes, optional shop-logo embedding, receipt and add-on data, escaping (including `<script>` and newlines), optional rows omitted.
 - `RepositoryIntegrationTest` — real SQLite via Robolectric: demo seed and login, one-time demo logo seeding, logo upload/normalization/replacement/removal, logo path scoping, add-on snapshots through hold/resume, deactivation of removed options, stale-option checkout rejection, live price refresh, stock aggregation, sale snapshots, receipts, reports, CSV, product/option CRUD and category reassignment.
 - `FolderImportRepositoryTest` — real SQLite and app-private photos via Robolectric: new and mapped categories, product creation, barcode/description matching, filename and image validation, update-stock on/off, stock movements, image replacement cleanup and negative-stock rules.
-- `AppStringsTest` — English pass-through, Thai navigation/action labels including the shop-logo controls, dynamic counts and messages, unchanged user-entered names, preserved surrounding whitespace, and language-key fallback.
+- `AppStringsTest` — English pass-through, Thai navigation/action labels including the shop-logo and scanner controls, dynamic counts and messages, unchanged user-entered names, preserved surrounding whitespace, and language-key fallback.
 - `UpdateManagerTest` — release version comparison, APK asset selection, release parsing, malformed/insecure payload rejection and download-size formatting.
 
 The 2.1.0 in-app update path was exercised on the **Honor X7** (Honor Pad X7, `JMS-L09`, Android 15) from an installed 2.0.99 build: automatic discovery of the GitHub release, update dialog, HTTPS download, package/version verification, the Android “Install unknown apps” permission screen, return to the app, package-installer confirmation, and a successful in-place upgrade to 2.1.0 (versionCode 20100). The same Honor X7 pass covered its short landscape register, login, add-ons, cart, hold/resume, checkout, receipt, print preview, product editor, category manager, settings and drawer sign-out. No crashes were logged.
@@ -204,9 +215,11 @@ On 2027-01-01 RawBT 7.1.2's Xprinter 80 mm profile was configured on all three d
 
 On 2027-01-01 the 2.5.0 build was installed in place on all three designated devices without clearing app data. On first launch the existing demo shops received the seeded wide `PowerPOS Demo Shop` banner. The logo was checked in the sign-in screen, navigation drawer, Shop settings and receipt preview on each device. A wide 1000×300 test PNG was uploaded through the system image picker, previewed, saved, and confirmed in SQLite and `filesDir/shop`; the previous logo file was replaced. The saved logo survived force-stop/restart. Removing the logo on the Honor X7 persisted across restart and was not re-seeded; the demo banner was then restored on all three devices through the same upload flow. Receipts printed with the logo stayed at one page and completed on the Xprinter after retrying the known first-connect timeout on the Honor X7 and Xiaomi Pad 5; the Mi 10T Pro completed on its first attempt. A Save-as-PDF export of the Honor X7 logo receipt produced a one-page PDF containing one 1200×360 image. No PowerPOS crashes were logged.
 
-The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS. See [AGENTS.md](AGENTS.md).
+On 2027-01-01 the 2.6.0 build was installed in place on all three designated devices without clearing app data. The scanner's camera permission prompt, live preview and manual-entry fallback were checked on each. On the Honor X7, live camera scans decoded real labels (`07161278` and `3660005457956`) and returned to the register; the unknown-code message appeared, and manual entry added a temporary test item. The product editor's scan button opened the scanner and returned without changing an existing barcode when cancelled. On the Xiaomi Pad 5, the product editor captured live barcode `8857127442020` into the Barcode field and, after saving, a register scan of the same label added a temporary **Scanner Pad Water** item (฿45.00) to the cart; the flashlight control switched to its on state and manual entry opened. On the Xiaomi Mi 10T Pro, the accessibility-driven pass opened the scanner and granted camera permission; a large QR shown on the PC monitor in front of the camera added the existing **กล่องล้อเลื่อน 100 ลิตร เกรด A ใส ฝาชมพู** (`8859828700140`, ฿345.00) to the cart, and a Code 128 of the same code incremented that line to quantity 2 (฿690.00 subtotal). Manual fallback added the same product, and the flashlight control switched to its on state. The temporary test products were removed from the active catalogue and the carts were cleared. No PowerPOS crashes were logged.
 
-The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, 2.2.0, 2.3.0, 2.4.1 and 2.5.0 on 2027-01-01.
+The **Xiaomi Mi 10T Pro** (`M2007J3SG`, Android 12) had PowerPOS Kotlin 2.1.0 installed on 2027-01-01 through the on-device package installer because MIUI blocked ADB APK installs and shell input injection on this unit; the 2.2.0 and 2.3.0 updates were installed the same way, with Play Protect’s app scan. The 2.4.1 update was installed with `adb install -r` after enabling “Install unknown apps” for PowerPOS; the 2.5.0 and 2.6.0 updates were installed in place with the same method. See [AGENTS.md](AGENTS.md).
+
+The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in place from 2.0.0 to 2.1.0, 2.2.0, 2.3.0, 2.4.1, 2.5.0 and 2.6.0 on 2027-01-01.
 
 ## Data
 
@@ -221,7 +234,6 @@ The **Xiaomi Pad 5** (`mi5tablet`, model `21051182G`, Android 13) was updated in
 
 This is a functional core rewrite with a complete add-on path, not a line-for-line port of every auxiliary screen in the Java app. Deliberately not included yet:
 
-- camera barcode scanning — the register supports typing a barcode and searching the catalogue;
 - the MariaDB/PostgreSQL **Upgrade** sync, `settings.sync`, server photo upload and store ZIP export;
 - the order-removal log, separate-order mode, pre-bill printing and customer email;
 - silent unattended updates — the app downloads and verifies the APK, but Android requires the user to confirm installation (and may show a Play Protect prompt);
@@ -245,4 +257,4 @@ The Sarabun font remains under the SIL Open Font License (`app/src/main/assets/O
 
 ## Credits
 
-The demo menu archive, launcher artwork and Sarabun font files come from the PowerPOS-mobile project. Sarabun is distributed under the SIL Open Font License; `app/src/main/assets/OFL-Sarabun.txt` is included. Add-on semantics are derived from PowerPOS-online.
+The demo menu archive, launcher artwork and Sarabun font files come from the PowerPOS-mobile project. Sarabun is distributed under the SIL Open Font License; `app/src/main/assets/OFL-Sarabun.txt` is included. Add-on semantics are derived from PowerPOS-online. Camera preview and frame analysis use AndroidX CameraX, and barcode/QR decoding uses the ZXing core library, both under Apache License 2.0.

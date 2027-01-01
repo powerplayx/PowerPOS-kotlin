@@ -29,6 +29,11 @@ class AppStringsTest {
         assertEquals("โลโก้ร้าน", thai.t("Shop logo"))
         assertEquals("อัปโหลดโลโก้", thai.t("Upload logo"))
         assertEquals("เปลี่ยนโลโก้", thai.t("Change logo"))
+        assertEquals("สแกนบาร์โค้ดหรือ QR", thai.t("Scan barcode or QR"))
+        assertEquals("กรอกโค้ดเอง", thai.t("Enter code manually"))
+        assertEquals("อนุญาตให้ใช้กล้อง", thai.t("Allow camera"))
+        assertEquals("กำลังเปิดกล้อง…", thai.t("Starting camera…"))
+        assertEquals("ค้นหา พิมพ์ หรือสแกนบาร์โค้ด", thai.t("Search, type or scan a barcode"))
     }
 
     @Test

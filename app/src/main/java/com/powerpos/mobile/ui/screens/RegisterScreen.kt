@@ -1,5 +1,9 @@
 package com.powerpos.mobile.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -56,13 +60,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.powerpos.mobile.BarcodeScannerActivity
 import com.powerpos.mobile.domain.CartLine
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.Product
+import com.powerpos.mobile.domain.ProductCode
 import com.powerpos.mobile.domain.Totals
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.PosViewModel
@@ -85,6 +92,7 @@ fun RegisterScreen(
     viewModel: PosViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var chooserProduct by remember { mutableStateOf<Product?>(null) }
     var editingLineId by remember { mutableStateOf<String?>(null) }
     var showBarcode by remember { mutableStateOf(false) }
@@ -105,6 +113,31 @@ fun RegisterScreen(
         chooserProduct = line.product
     }
 
+    fun lookupProduct(raw: String): Product? {
+        val code = ProductCode.normalize(raw)
+        if (code.isEmpty()) return null
+        val found = ProductCode.find(state.products, code)
+        if (found == null) {
+            viewModel.notify("No active product uses barcode \"${ProductCode.summarize(code)}\".")
+        }
+        return found
+    }
+
+    val scannerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        when (result.resultCode) {
+            Activity.RESULT_OK -> {
+                result.data?.getStringExtra(BarcodeScannerActivity.EXTRA_CODE)?.let { code ->
+                    lookupProduct(code)?.let { found -> openProduct(found) }
+                }
+            }
+            BarcodeScannerActivity.RESULT_MANUAL -> showBarcode = true
+            else -> Unit
+        }
+    }
+    fun openScanner() {
+        scannerLauncher.launch(Intent(context, BarcodeScannerActivity::class.java))
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         // The side cart needs vertical room for its summary and action buttons.
         // Short landscape screens (Honor X7) keep the product grid full width
@@ -119,7 +152,8 @@ fun RegisterScreen(
                     wide = true,
                     onOpenProduct = { openProduct(it) },
                     onOpenCart = { showCart = true },
-                    onBarcode = { showBarcode = true },
+                    onBarcode = { openScanner() },
+                    onLookupBarcode = { raw -> lookupProduct(raw)?.let { openProduct(it) } },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
@@ -150,7 +184,8 @@ fun RegisterScreen(
                     wide = false,
                     onOpenProduct = { openProduct(it) },
                     onOpenCart = { showCart = true },
-                    onBarcode = { showBarcode = true },
+                    onBarcode = { openScanner() },
+                    onLookupBarcode = { raw -> lookupProduct(raw)?.let { openProduct(it) } },
                     modifier = Modifier.fillMaxSize(),
                 )
                 AnimatedVisibility(
@@ -206,10 +241,7 @@ fun RegisterScreen(
     if (showBarcode) {
         BarcodeDialog(
             onLookup = { code ->
-                val found = state.products.firstOrNull { it.barcode.equals(code, ignoreCase = true) }
-                if (found == null) {
-                    viewModel.notify("No active product uses barcode \"$code\".")
-                } else {
+                lookupProduct(code)?.let { found ->
                     showBarcode = false
                     openProduct(found)
                 }
@@ -257,6 +289,7 @@ private fun RegisterContent(
     onOpenProduct: (Product) -> Unit,
     onOpenCart: () -> Unit,
     onBarcode: () -> Unit,
+    onLookupBarcode: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currency = state.shop?.currencySymbol ?: "฿"
@@ -271,7 +304,7 @@ private fun RegisterContent(
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = { viewModel.setSearchQuery(it) },
-                placeholder = { Text("Search products or type a barcode") },
+                placeholder = { Text("Search, type or scan a barcode") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.searchQuery.isNotEmpty()) {
@@ -283,14 +316,7 @@ private fun RegisterContent(
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    val code = state.searchQuery.trim()
-                    if (code.isNotEmpty()) {
-                        val found = state.products.firstOrNull { it.barcode.equals(code, ignoreCase = true) }
-                        if (found != null) onOpenProduct(found)
-                        else viewModel.notify("No active product uses barcode \"$code\".")
-                    }
-                }),
+                keyboardActions = KeyboardActions(onSearch = { onLookupBarcode(state.searchQuery) }),
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(6.dp))
@@ -302,7 +328,7 @@ private fun RegisterContent(
                 modifier = Modifier.size(54.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Add by barcode", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Scan barcode or QR", tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }

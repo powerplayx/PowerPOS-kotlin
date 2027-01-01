@@ -203,7 +203,7 @@ fun BarcodeDialog(
         text = {
             Column {
                 Text(
-                    "Type the barcode printed on the product or receipt. Camera scanning is not part of this rewrite; manual entry checks the same local catalogue.",
+                    "Type the barcode printed on the product or receipt. Manual entry checks the same local catalogue.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
