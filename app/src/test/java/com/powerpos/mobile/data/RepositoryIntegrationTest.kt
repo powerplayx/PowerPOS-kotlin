@@ -10,7 +10,8 @@ import com.powerpos.mobile.domain.OptionDraft
 import com.powerpos.mobile.domain.OptionSnapshot
 import com.powerpos.mobile.domain.Product
 import com.powerpos.mobile.domain.ProductOption
-import com.powerpos.mobile.domain.ReceiptFormatter
+import com.powerpos.mobile.domain.ReceiptHtml
+import com.powerpos.mobile.domain.ReceiptPaper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -159,7 +160,7 @@ class RepositoryIntegrationTest {
         assertEquals(1, one!!.lines.count { it.options.isEmpty() })
         assertEquals(1, repo.getSale(sale.id)!!.lines.count { it.options.isNotEmpty() })
 
-        val receipt = ReceiptFormatter.text(loaded)
+        val receipt = ReceiptHtml.document(loaded, ReceiptPaper.EIGHTY_MM)
         assertTrue(receipt.contains("Extra peanuts +฿12.50"))
         assertTrue(receipt.contains("304.95"))
         assertTrue(receipt.contains("Table 4"))

@@ -5,6 +5,14 @@ package com.powerpos.mobile.domain
  * the Android print framework and contains no external resources or scripts.
  */
 object ReceiptHtml {
+    /** Sanitized attachment name for a shared HTML receipt. */
+    fun fileName(record: SaleRecord): String {
+        val safe = record.receiptNo.trim()
+            .replace(Regex("[^A-Za-z0-9._-]+"), "_")
+            .trim('_', '.')
+        return "PowerPOS-${safe.ifBlank { "receipt" }}.html"
+    }
+
     fun document(record: SaleRecord, paper: ReceiptPaper, logoDataUri: String? = null): String {
         val shop = record.shop ?: Shop()
         val symbol = shop.currencySymbol.ifBlank { "฿" }

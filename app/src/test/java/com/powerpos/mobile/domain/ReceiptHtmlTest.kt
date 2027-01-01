@@ -1,5 +1,6 @@
 package com.powerpos.mobile.domain
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -159,5 +160,11 @@ class ReceiptHtmlTest {
         assertFalse(html.contains("VAT"))
         assertFalse(html.contains(">Change<"))
         assertFalse(html.contains("Note:"))
+    }
+
+    @Test fun htmlShareFileNameIsSanitizedAndUsesTheReceiptNumber() {
+        assertEquals("PowerPOS-POWERPOS-270101-0001.html", ReceiptHtml.fileName(sale))
+        assertEquals("PowerPOS-A_B_C.html", ReceiptHtml.fileName(sale.copy(receiptNo = " A/B C.. ")))
+        assertEquals("PowerPOS-receipt.html", ReceiptHtml.fileName(sale.copy(receiptNo = "   ")))
     }
 }

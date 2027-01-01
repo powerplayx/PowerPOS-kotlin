@@ -11,6 +11,7 @@ class AppStringsTest {
     fun englishLeavesLabelsAndMessagesUnchanged() {
         assertEquals("Import folder", english.t("Import folder"))
         assertEquals("Export brochure", english.t("Export brochure"))
+        assertEquals("Copy receipt", english.t("Copy receipt"))
         assertEquals("27 products · 16 active add-ons", english.t("27 products · 16 active add-ons"))
         assertEquals("Sale POWERPOS-270101-0001 completed.", english.t("Sale POWERPOS-270101-0001 completed."))
         assertEquals("Pad Thai", english.t("Pad Thai"))
@@ -29,6 +30,7 @@ class AppStringsTest {
         assertEquals("เข้าสู่ระบบ", thai.t("Sign in"))
         assertEquals("ยกเลิก", thai.t("Cancel"))
         assertEquals("บันทึกการเปลี่ยนแปลง", thai.t("Save changes"))
+        assertEquals("คัดลอกใบเสร็จ", thai.t("Copy receipt"))
         assertEquals("คัดลอกใบเสร็จแล้ว", thai.t("Receipt copied."))
         assertEquals("กำลังบันทึก…", thai.t("Saving…"))
         assertEquals("โลโก้ร้าน", thai.t("Shop logo"))
@@ -179,7 +181,6 @@ class AppStringsTest {
     @Test
     fun thaiTranslatesEmailReceiptLabelsAndMessages() {
         assertEquals("อีเมล PDF", thai.t("Email PDF"))
-        assertEquals("ตัวอย่าง HTML", thai.t("HTML preview"))
         assertEquals("กำลังเตรียม…", thai.t("Preparing…"))
         assertEquals("ส่งใบเสร็จทางอีเมล", thai.t("Email receipt"))
         assertEquals(
@@ -205,6 +206,14 @@ class AppStringsTest {
             thai.t("The receipt PDF could not be created."),
         )
         assertEquals("ไฟล์ PDF ของใบเสร็จว่างเปล่า", thai.t("The receipt PDF is empty."))
+        assertEquals(
+            "ไม่สามารถสร้างใบเสร็จ HTML ได้",
+            thai.t("The HTML receipt could not be created."),
+        )
+        assertEquals(
+            "ไม่สามารถคัดลอกใบเสร็จได้",
+            thai.t("The receipt could not be copied."),
+        )
     }
 
     @Test
