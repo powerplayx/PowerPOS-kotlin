@@ -165,8 +165,7 @@ fun QuantityDialog(
         val value = text.trim().replace(",", "").toDoubleOrNull()
         when {
             value == null || !value.isFinite() -> error = "Enter a valid quantity."
-            value <= 0 -> error = "Quantity must be greater than zero."
-            value > 100000 -> error = "Quantity cannot exceed 100,000."
+            value < -100000 || value > 100000 -> error = "Quantity cannot exceed 100,000."
             else -> onConfirm(Money.round3(value))
         }
     }

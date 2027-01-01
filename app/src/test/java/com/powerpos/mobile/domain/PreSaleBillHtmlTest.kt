@@ -126,16 +126,24 @@ class PreSaleBillHtmlTest {
     @Test
     fun groupsMatchingProductAndAddOnsAndDropsOffsettingLines() {
         val product = Product(id = 1, description = "Pad Thai", unit = "plate", price1 = 100.0)
-        val held = CartLine(
-            lineId = "held",
+        val correction = CartLine(
+            lineId = "correction",
             product = product,
             qty = -1.0,
             orderedAt = 1L,
+        )
+        val voided = CartLine(
+            lineId = "voided",
+            product = product,
+            qty = 5.0,
+            orderedAt = 1L,
             heldAt = "2027-01-01 23:00:00",
+            voided = true,
         )
         val lines = listOf(
             CartLine(lineId = "one", product = product, qty = 1.0, orderedAt = 0L),
-            held,
+            correction,
+            voided,
             CartLine(lineId = "two", product = product, qty = 2.0, orderedAt = 2L),
         )
         val bill = PreSaleBill(
@@ -152,6 +160,7 @@ class PreSaleBillHtmlTest {
         assertTrue(html.contains("<td class=\"qty\">2 x ฿100.00</td>"))
         assertTrue(html.contains("<td class=\"label\">Items:</td><td class=\"value\">2</td>"))
         assertFalse(html.contains("-1 x"))
+        assertFalse(html.contains("5 x"))
     }
 
     @Test

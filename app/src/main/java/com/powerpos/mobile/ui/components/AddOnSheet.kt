@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.powerpos.mobile.domain.CartEngine
 import com.powerpos.mobile.domain.Money
 import com.powerpos.mobile.domain.Product
 import com.powerpos.mobile.domain.ProductOption
@@ -71,11 +72,15 @@ fun AddOnSheet(
     onConfirm: (List<Long>, Double) -> Unit,
 ) {
     var selected by remember { mutableStateOf(initialOptionIds.toSet()) }
-    var qty by remember { mutableStateOf(if (qtyLocked) initialQty else initialQty.coerceAtLeast(1.0)) }
+    var qty by remember { mutableStateOf(initialQty) }
     val optionsTotal = Money.round2(options.filter { it.id in selected }.sumOf { it.price })
     val basePrice = product.priceForTier(tier)
     val unitPrice = Money.round2(basePrice + optionsTotal)
-    val canConfirm = qtyLocked || qty > 0
+    val canConfirm = !qtyLocked && if (editing) {
+        qty.isFinite() && qty in -CartEngine.MAX_QTY..CartEngine.MAX_QTY
+    } else {
+        qty > 0
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -158,7 +163,7 @@ fun AddOnSheet(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .clickable(enabled = !qtyLocked) {
                                 selected = if (isSelected) selected - option.id else selected + option.id
                             },
                     ) {
@@ -221,8 +226,8 @@ fun AddOnSheet(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
-                                onClick = { qty = Money.quantity(qty - 1).replace(",", "").toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0 },
-                                enabled = qty > 1.0,
+                                onClick = { qty = Money.round3(qty - 1.0) },
+                                enabled = qty > -CartEngine.MAX_QTY,
                                 modifier = Modifier.size(40.dp),
                             ) { Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(18.dp)) }
                             Text(
@@ -230,7 +235,11 @@ fun AddOnSheet(
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.padding(horizontal = 6.dp),
                             )
-                            IconButton(onClick = { qty += 1.0 }, modifier = Modifier.size(40.dp)) {
+                            IconButton(
+                                onClick = { qty = Money.round3(qty + 1.0) },
+                                enabled = qty < CartEngine.MAX_QTY,
+                                modifier = Modifier.size(40.dp),
+                            ) {
                                 Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(18.dp))
                             }
                         }

@@ -35,7 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.powerpos.mobile.domain.Money
@@ -204,22 +207,50 @@ private fun PendingCard(
             Spacer(Modifier.height(6.dp))
             bill.items.take(5).forEach { item ->
                 val name = productNames[item.productId] ?: "Product #${item.productId}"
-                Column(modifier = Modifier.padding(vertical = 3.dp)) {
-                    Row(verticalAlignment = Alignment.Top) {
+                val voided = item.voided
+                val negative = item.qty < 0.0 && !voided
+                val strike = if (voided) TextDecoration.LineThrough else TextDecoration.None
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (negative) {
+                        lerp(MaterialTheme.colorScheme.surface, Color(0xFFFF6B6B), 0.24f)
+                    } else {
+                        Color.Transparent
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
                         Text(
                             Money.quantity(item.qty),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            textDecoration = strike,
+                            color = when {
+                                voided -> MaterialTheme.colorScheme.onSurfaceVariant
+                                negative -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.primary
+                            },
                             modifier = Modifier.width(38.dp),
                         )
                         Column {
-                            Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                textDecoration = strike,
+                                color = if (voided) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                            )
                             if (item.options.isNotEmpty()) {
                                 Text(
                                     item.options.joinToString(" · ") { it.label(currency) },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = if (voided) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                    textDecoration = strike,
                                 )
                             }
                         }

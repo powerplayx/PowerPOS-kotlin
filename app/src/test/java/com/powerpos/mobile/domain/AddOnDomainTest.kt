@@ -39,39 +39,58 @@ class AddOnDomainTest {
         assertEquals("No sugar", OptionSnapshot(2, "No sugar", 0.0).label())
     }
 
-    @Test fun sameCombinationStaysAsSeparateCartLines() {
+    @Test fun sameCombinationMergesForNewAddsButNotForHeldLogs() {
         val none = CartEngine.add(emptyList(), product, emptyList())
         val withHoney = CartEngine.add(none, product, CartEngine.snapshot(listOf(honey)))
         val again = CartEngine.add(withHoney, product, CartEngine.snapshot(listOf(honey)), 2.0)
-        assertEquals(3, again.size)
+        assertEquals(2, again.size)
         assertEquals(1.0, again[0].qty, 0.001)
-        assertEquals(1.0, again[1].qty, 0.001)
-        assertEquals(2.0, again[2].qty, 0.001)
-        assertEquals(again[1].comboKey, again[2].comboKey)
-        assertNotEquals(again[1].lineId, again[2].lineId)
+        assertEquals(3.0, again.first { it.options.isNotEmpty() }.qty, 0.001)
+        assertEquals(withHoney.last().lineId, again.last().lineId)
+        assertNotEquals(again[0].comboKey, again[1].comboKey)
         // Ordered by id, so choosing [honey, peanuts] has the same key as [peanuts, honey].
         val bothA = CartEngine.add(again, product, CartEngine.snapshot(listOf(honey, peanuts)))
         val bothB = CartEngine.add(bothA, product, CartEngine.snapshot(listOf(peanuts, honey)))
-        assertEquals(5, bothB.size)
-        assertEquals(bothB[3].comboKey, bothB[4].comboKey)
-        assertNotEquals(bothB[0].comboKey, bothB[1].comboKey)
+        assertEquals(3, bothB.size)
+        assertEquals(2.0, bothB.last().qty, 0.001)
+        // Held items are restored logs, so they append separately even when they match.
+        val held = CartEngine.add(bothB, product, emptyList(), heldAt = "2027-01-01 23:00:00")
+        val heldAgain = CartEngine.add(
+            held,
+            product,
+            emptyList(),
+            qty = 2.0,
+            heldAt = "2027-01-01 23:00:00",
+        )
+        assertEquals(5, heldAgain.size)
+        assertEquals(heldAgain[3].comboKey, heldAgain[4].comboKey)
+        assertEquals(1.0, heldAgain[3].qty, 0.001)
+        assertEquals(2.0, heldAgain[4].qty, 0.001)
+        assertNotEquals(heldAgain[3].lineId, heldAgain[4].lineId)
     }
 
-    @Test fun changingOptionsKeepsEveryLineSeparate() {
+    @Test fun changingNewOptionsMergesIntoTheMatchingNewLine() {
         var lines = CartEngine.add(emptyList(), product, emptyList())
         lines = CartEngine.add(lines, product, CartEngine.snapshot(listOf(honey)))
         lines = CartEngine.add(lines, product, CartEngine.snapshot(listOf(honey)), 2.0)
+        assertEquals(2, lines.size)
+        assertEquals(3.0, lines.last().qty, 0.001)
         val noAddOns = lines.first { it.options.isEmpty() }
         val honeyLine = lines.first { it.options.isNotEmpty() }
         val changed = CartEngine.changeOptions(lines, honeyLine.lineId, emptyList())
-        assertEquals(3, changed.size)
-        assertEquals(2, changed.count { it.options.isEmpty() })
-        assertTrue(changed.first { it.lineId == noAddOns.lineId }.options.isEmpty())
-        assertTrue(changed.first { it.lineId == honeyLine.lineId }.options.isEmpty())
-        assertEquals(1.0, changed.first { it.lineId == honeyLine.lineId }.qty, 0.001)
+        assertEquals(1, changed.size)
+        assertEquals(noAddOns.lineId, changed.single().lineId)
+        assertTrue(changed.single().options.isEmpty())
+        assertEquals(4.0, changed.single().qty, 0.001)
+
+        lines = CartEngine.add(changed, product, CartEngine.snapshot(listOf(noSugar)))
+        val noSugarLine = lines.last()
+        val merged = CartEngine.changeOptions(lines, noSugarLine.lineId, emptyList())
+        assertEquals(1, merged.size)
+        assertEquals(5.0, merged.single().qty, 0.001)
     }
 
-    @Test fun removingAllOptionsKeepsLineInPlace() {
+    @Test fun changingToUniqueOptionsKeepsLineInPlace() {
         var lines = CartEngine.add(emptyList(), product, emptyList())
         lines = CartEngine.add(lines, product, CartEngine.snapshot(listOf(honey)))
         lines = CartEngine.add(lines, product, CartEngine.snapshot(listOf(peanuts)))
@@ -112,49 +131,128 @@ class AddOnDomainTest {
         }
     }
 
-    @Test fun heldLinesAreReadOnlyExceptForMinusCorrections() {
+    @Test fun heldLinesAreReadOnlyAndVoidedAsAuditLogs() {
         var lines = CartEngine.add(emptyList(), product, emptyList())
         lines = CartEngine.add(lines, product, emptyList(), heldAt = "2027-01-01 23:00:00")
+        val normalId = lines.first().lineId
         val held = lines.last()
         assertEquals("2027-01-01 23:00:00", held.heldAt)
+        lines = CartEngine.add(lines, product, emptyList(), qty = 2.0, heldAt = held.heldAt)
+        lines = CartEngine.add(lines, product, emptyList())
+        assertEquals(3, lines.size)
+        assertEquals(2.0, lines.first { it.lineId == normalId }.qty, 0.001)
+        assertEquals(2, lines.count { it.heldAt == held.heldAt })
 
         lines = CartEngine.setQuantity(lines, held.lineId, 5.0)
-        assertEquals(1.0, lines.first { it.lineId == held.lineId }.qty, 0.001)
+        lines = CartEngine.setQuantity(lines, held.lineId, -1.0)
+        lines = CartEngine.changeOptions(lines, held.lineId, CartEngine.snapshot(listOf(honey)))
+        lines = CartEngine.remove(lines, held.lineId)
+        assertEquals(held, lines.first { it.lineId == held.lineId })
+        assertEquals(3, lines.size)
 
-        lines = CartEngine.adjustHeldQuantity(lines, held.lineId, 1.0)
-        assertEquals(1.0, lines.first { it.lineId == held.lineId }.qty, 0.001)
-        lines = CartEngine.adjustHeldQuantity(lines, held.lineId, -1.0)
-        assertEquals(0.0, lines.first { it.lineId == held.lineId }.qty, 0.001)
-        lines = CartEngine.adjustHeldQuantity(lines, held.lineId, -1.0)
-        assertEquals(-1.0, lines.first { it.lineId == held.lineId }.qty, 0.001)
+        val voided = CartEngine.voidHeldLine(lines, held.lineId)
+        val voidedHeld = voided.first { it.lineId == held.lineId }
+        assertTrue(voidedHeld.voided)
+        assertEquals(held.qty, voidedHeld.qty, 0.001)
+        assertEquals(voided, CartEngine.voidHeldLine(voided, held.lineId))
+        assertEquals(voided, CartEngine.voidHeldLine(voided, normalId))
+        assertEquals(voided, CartEngine.remove(voided, held.lineId))
 
-        val normalId = lines.first().lineId
-        lines = CartEngine.setQuantity(lines, normalId, 3.0)
-        assertEquals(3.0, lines.first { it.lineId == normalId }.qty, 0.001)
+        var edited = CartEngine.setQuantity(voided, normalId, 0.0)
+        assertTrue(edited.any { it.lineId == normalId && it.qty == 0.0 })
+        edited = CartEngine.setQuantity(edited, normalId, -2.0)
+        assertEquals(-2.0, edited.first { it.lineId == normalId }.qty, 0.001)
+        val removed = CartEngine.remove(edited, normalId)
+        assertFalse(removed.any { it.lineId == normalId })
+        assertEquals(2, removed.size)
     }
 
-    @Test fun billGroupingCombinesMatchingLinesAndKeepsOptionVariantsApart() {
-        var lines = CartEngine.add(emptyList(), product, emptyList())
-        lines = CartEngine.add(lines, product, emptyList())
-        lines = CartEngine.add(lines, product, CartEngine.snapshot(listOf(honey)))
+    @Test fun billGroupingCombinesMatchingHeldAndNewLinesAndKeepsOptionsApart() {
+        var lines = CartEngine.add(emptyList(), product, emptyList(), qty = 2.0)
+        lines = CartEngine.add(lines, product, emptyList(), heldAt = "2027-01-01 23:00:00")
+        lines = CartEngine.add(
+            lines,
+            product,
+            CartEngine.snapshot(listOf(honey)),
+            heldAt = "2027-01-01 23:00:00",
+        )
+        lines = CartEngine.add(lines, product, emptyList(), qty = 2.0, heldAt = "2027-01-01 23:00:00")
 
         val grouped = CartEngine.groupedBillLines(lines)
         assertEquals(2, grouped.size)
-        assertEquals(2.0, grouped.first { it.options.isEmpty() }.qty, 0.001)
+        assertEquals(5.0, grouped.first { it.options.isEmpty() }.qty, 0.001)
         assertEquals(1.0, grouped.first { it.options.isNotEmpty() }.qty, 0.001)
         assertFalse(CartEngine.hasNegativeNetQty(lines))
     }
 
-    @Test fun negativeNetQuantityIsDetectedPerGroupAndZeroGroupsAreDropped() {
-        var lines = CartEngine.add(emptyList(), product, emptyList(), heldAt = "2027-01-01 23:00:00")
-        lines = CartEngine.adjustHeldQuantity(lines, lines.single().lineId, -2.0)
-        assertEquals(-1.0, lines.single().qty, 0.001)
+    @Test fun negativeNewQuantitiesAreDetectedAndZeroGroupsAreDropped() {
+        var lines = CartEngine.add(emptyList(), product, emptyList())
+        lines = CartEngine.setQuantity(lines, lines.single().lineId, -2.0)
+        assertEquals(-2.0, lines.single().qty, 0.001)
         assertTrue(CartEngine.hasNegativeNetQty(lines))
-        assertEquals(-1.0, CartEngine.groupedBillLines(lines).single().qty, 0.001)
+        assertEquals(-2.0, CartEngine.groupedBillLines(lines).single().qty, 0.001)
+        assertEquals(0.0, Totals.subtotal(lines, 1), 0.001)
 
-        val offset = CartEngine.add(lines, product, emptyList())
+        val offset = CartEngine.add(lines, product, emptyList(), qty = 2.0)
+        assertEquals(1, offset.size)
+        assertEquals(0.0, offset.single().qty, 0.001)
         assertTrue(CartEngine.groupedBillLines(offset).isEmpty())
         assertFalse(CartEngine.hasNegativeNetQty(offset))
+
+        val zero = CartEngine.setQuantity(offset, offset.single().lineId, 0.0)
+        assertEquals(1, zero.size)
+        assertTrue(CartEngine.groupedBillLines(zero).isEmpty())
+    }
+
+    @Test fun voidedHeldLinesRemainAsLogsButAreExcludedFromTotalsAndGroups() {
+        var lines = CartEngine.add(
+            emptyList(),
+            product,
+            emptyList(),
+            qty = 2.0,
+            heldAt = "2027-01-01 23:00:00",
+        )
+        lines = CartEngine.add(lines, product, emptyList(), qty = 1.0, heldAt = "2027-01-01 23:05:00")
+        val voidId = lines.first().lineId
+        lines = CartEngine.voidHeldLine(lines, voidId)
+
+        assertEquals(2, lines.size)
+        assertTrue(lines.any { it.lineId == voidId && it.voided && it.qty == 2.0 })
+        assertEquals(product.price1, Totals.subtotal(lines, 1), 0.001)
+        assertEquals(1.0, Totals.itemCount(lines), 0.001)
+        assertEquals(1.0, CartEngine.groupedBillLines(lines).single().qty, 0.001)
+        assertFalse(CartEngine.hasNegativeNetQty(lines))
+        assertEquals(2, CartEngine.remove(lines, voidId).size)
+
+        val offset = CartEngine.add(lines, product, emptyList(), heldAt = "2027-01-01 23:10:00", qty = -1.0)
+        assertTrue(CartEngine.groupedBillLines(offset).isEmpty())
+        assertFalse(CartEngine.hasNegativeNetQty(offset))
+    }
+
+    @Test fun refreshMergesDuplicateNewLinesAndKeepsHeldCopiesSeparate() {
+        val base = CartEngine.add(emptyList(), product, CartEngine.snapshot(listOf(honey)))
+        val duplicate = base.single().copy(lineId = "duplicate-new", qty = 2.0)
+        var lines = base + duplicate
+        lines = CartEngine.add(
+            lines,
+            product,
+            CartEngine.snapshot(listOf(honey)),
+            qty = 3.0,
+            heldAt = "2027-01-01 23:00:00",
+        )
+
+        val refreshed = CartEngine.refreshOptionSnapshots(
+            lines,
+            mapOf(7L to listOf(honey.copy(price = 20.0), peanuts)),
+        )
+        assertEquals(2, refreshed.size)
+        val newLine = refreshed.first { it.heldAt == null }
+        assertEquals(3.0, newLine.qty, 0.001)
+        assertEquals(20.0, newLine.optionsTotal(), 0.001)
+        val heldLine = refreshed.first { it.heldAt != null }
+        assertEquals("2027-01-01 23:00:00", heldLine.heldAt)
+        assertEquals(3.0, heldLine.qty, 0.001)
+        assertEquals(20.0, heldLine.optionsTotal(), 0.001)
     }
 
     @Test fun selectionKeySortsAndDeduplicatesIds() {

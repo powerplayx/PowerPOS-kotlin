@@ -1,8 +1,9 @@
 package com.powerpos.mobile.domain
 
 /**
- * Pure cart rules. Every add is its own cart line; only the final sale bill
- * groups identical product + add-on combinations.
+ * Pure cart rules. New (unheld) additions of the same product + add-ons merge
+ * into one editable line. Items restored from a held bill stay one-to-one,
+ * immutable, and keep their hold-date/time groups.
  */
 object CartEngine {
     const val MAX_LINES = 100
@@ -21,8 +22,9 @@ object CartEngine {
             .map { OptionSnapshot(it.id, it.name, Money.round2(it.price)) }
 
     /**
-     * Adds [qty] as a new cart line. Identical combinations stay separate until
-     * the final bill is grouped. [heldAt] marks a line restored from a held bill.
+     * Adds [qty]. New lines merge with an existing unheld line of the same
+     * combination. [heldAt] marks a line restored from a held bill, which is
+     * always appended separately and may be voided without being removed.
      */
     fun add(
         lines: List<CartLine>,
@@ -31,11 +33,29 @@ object CartEngine {
         qty: Double = 1.0,
         now: Long = System.currentTimeMillis(),
         heldAt: String? = null,
+        voided: Boolean = false,
     ): List<CartLine> {
         val cleanQty = Money.round3(qty)
         require(cleanQty in -MAX_QTY..MAX_QTY) { "Quantity cannot exceed 100,000." }
         require(if (heldAt != null) cleanQty != 0.0 else cleanQty > 0) { "Quantity must be greater than zero." }
         val snapshots = options.distinctBy { it.id }.sortedBy { it.id }
+        val key = selectionKey(product.id, snapshots.map { it.id })
+        if (heldAt == null && !voided) {
+            val existing = lines.indexOfFirst { it.heldAt == null && !it.voided && it.comboKey == key }
+            if (existing >= 0) {
+                val current = lines[existing]
+                val combined = Money.round3(current.qty + cleanQty)
+                require(combined in -MAX_QTY..MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
+                return lines.toMutableList().also {
+                    it[existing] = current.copy(
+                        product = product,
+                        qty = combined,
+                        options = snapshots,
+                        orderedAt = minOf(current.orderedAt, now),
+                    )
+                }
+            }
+        }
         require(lines.size < MAX_LINES) { "A sale can contain at most $MAX_LINES lines." }
         return lines + CartLine(
             product = product,
@@ -43,44 +63,54 @@ object CartEngine {
             options = snapshots,
             orderedAt = now,
             heldAt = heldAt,
+            voided = voided,
         )
     }
 
     fun setQuantity(lines: List<CartLine>, lineId: String, qty: Double): List<CartLine> {
         val line = lines.firstOrNull { it.lineId == lineId } ?: return lines
-        // Held lines are read-only for quantity except for the minus correction.
+        // Held lines are immutable; corrections use new items.
         if (line.heldAt != null) return lines
-        if (qty <= 0) return remove(lines, lineId)
-        require(qty <= MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
+        require(qty.isFinite() && qty in -MAX_QTY..MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
         return lines.map {
             if (it.lineId == lineId) it.copy(qty = Money.round3(qty)) else it
         }
     }
 
-    /**
-     * Decreases a held line one step at a time. It may pass below zero so the
-     * cashier can create a correction line; checkout validates net groups.
-     */
-    fun adjustHeldQuantity(lines: List<CartLine>, lineId: String, delta: Double): List<CartLine> {
+    /** Marks a held line as voided; the struck-through line stays as an audit log. */
+    fun voidHeldLine(lines: List<CartLine>, lineId: String): List<CartLine> {
         val line = lines.firstOrNull { it.lineId == lineId } ?: return lines
-        if (line.heldAt == null || delta >= 0.0) return lines
-        val next = Money.round3(line.qty + delta)
-        require(next >= -MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
-        return lines.map { if (it.lineId == lineId) it.copy(qty = next) else it }
+        if (line.heldAt == null || line.voided) return lines
+        return lines.map { if (it.lineId == lineId) it.copy(voided = true) else it }
     }
 
     fun remove(lines: List<CartLine>, lineId: String): List<CartLine> =
-        lines.filterNot { it.lineId == lineId }
+        lines.filterNot { it.lineId == lineId && it.heldAt == null }
 
-    /** Changes one line's add-ons without merging it into another cart line. */
+    /** Changes a new line's add-ons, merging only with another unheld line. */
     fun changeOptions(
         lines: List<CartLine>,
         lineId: String,
         options: List<OptionSnapshot>,
     ): List<CartLine> {
         val line = lines.firstOrNull { it.lineId == lineId } ?: return lines
+        if (line.heldAt != null) return lines
         val snapshots = options.distinctBy { it.id }.sortedBy { it.id }
-        return lines.map { if (it.lineId == lineId) it.copy(options = snapshots) else it }
+        val newKey = selectionKey(line.product.id, snapshots.map { it.id })
+        val other = lines.firstOrNull {
+            it.lineId != lineId && it.heldAt == null && !it.voided && it.comboKey == newKey
+        }
+        if (other == null) {
+            return lines.map { if (it.lineId == lineId) it.copy(options = snapshots) else it }
+        }
+        val base = lines.filterNot { it.lineId == lineId }
+        val qty = Money.round3(line.qty + other.qty)
+        require(qty in -MAX_QTY..MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
+        return base.map {
+            if (it.lineId == other.lineId) {
+                it.copy(qty = qty, options = snapshots, orderedAt = minOf(it.orderedAt, line.orderedAt))
+            } else it
+        }
     }
 
     fun clear(): List<CartLine> = emptyList()
@@ -92,20 +122,37 @@ object CartEngine {
     ): List<CartLine> {
         val result = mutableListOf<CartLine>()
         for (line in lines) {
-            if (line.options.isEmpty()) {
-                result += line
+            val refreshed = if (line.options.isEmpty()) emptyList() else {
+                val active = activeOptionsByProduct[line.product.id].orEmpty().associateBy { it.id }
+                line.options.map { selected ->
+                    val live = active[selected.id]
+                        ?: throw IllegalArgumentException(
+                            "An add-on for \"${line.product.description}\" is no longer available. " +
+                                "Remove the item and add it again.",
+                        )
+                    OptionSnapshot(live.id, live.name, Money.round2(live.price))
+                }
+            }
+            val updated = line.copy(options = refreshed)
+            if (updated.heldAt != null || updated.voided) {
+                result += updated
                 continue
             }
-            val active = activeOptionsByProduct[line.product.id].orEmpty().associateBy { it.id }
-            val refreshed = line.options.map { selected ->
-                val live = active[selected.id]
-                    ?: throw IllegalArgumentException(
-                        "An add-on for \"${line.product.description}\" is no longer available. " +
-                            "Remove the item and add it again.",
-                    )
-                OptionSnapshot(live.id, live.name, Money.round2(live.price))
+            val duplicate = result.indexOfFirst {
+                it.heldAt == null && !it.voided && it.comboKey == updated.comboKey
             }
-            result += line.copy(options = refreshed)
+            if (duplicate >= 0) {
+                val previous = result[duplicate]
+                val total = Money.round3(previous.qty + updated.qty)
+                require(total in -MAX_QTY..MAX_QTY) { "Quantity cannot exceed ${Money.quantity(MAX_QTY)}." }
+                result[duplicate] = previous.copy(
+                    qty = total,
+                    options = refreshed,
+                    orderedAt = minOf(previous.orderedAt, updated.orderedAt),
+                )
+            } else {
+                result += updated
+            }
         }
         return result
     }
@@ -118,6 +165,7 @@ object CartEngine {
     fun groupedBillLines(lines: List<CartLine>): List<CartLine> {
         val grouped = linkedMapOf<String, CartLine>()
         for (line in lines) {
+            if (line.voided) continue
             val existing = grouped[line.comboKey]
             grouped[line.comboKey] = if (existing == null) {
                 line.copy(qty = Money.round3(line.qty))

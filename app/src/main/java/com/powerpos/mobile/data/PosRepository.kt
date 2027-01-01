@@ -1370,7 +1370,9 @@ class PosRepository(
         heldAt: String,
     ): PendingBill {
         require(lines.isNotEmpty()) { "Add at least one product before holding." }
-        require(lines.none { it.qty <= 0.0 }) { "Fix negative quantities before holding." }
+        val billLines = CartEngine.groupedBillLines(lines)
+        require(billLines.isNotEmpty()) { "The order does not contain any remaining items after corrections." }
+        require(billLines.none { it.qty < 0.0 }) { "A quantity correction is larger than the original quantity." }
         require(lines.size <= CartEngine.MAX_LINES) { "A bill can hold at most ${CartEngine.MAX_LINES} lines." }
         require(countPending(shopId) < 50) { "You have 50 pending bills. Resume or delete one first." }
         val normalizedTier = tier.coerceIn(1, 3)
@@ -1379,14 +1381,16 @@ class PosRepository(
         var orderStartedAt = Long.MAX_VALUE
         val items = JSONArray()
         for (line in lines) {
-            if (line.qty <= 0) continue
+            if (line.qty == 0.0) continue
             val product = getProduct(line.product.id)?.takeIf { it.active }
                 ?: throw IllegalArgumentException("One of the products is no longer available.")
             val options = currentSelection(product, line.optionIds)
             val priced = line.copy(product = product, options = options)
-            subtotal += priced.lineTotal(normalizedTier)
-            itemCount += line.qty
-            orderStartedAt = minOf(orderStartedAt, line.orderedAt)
+            if (!line.voided) {
+                subtotal += priced.lineTotal(normalizedTier)
+                itemCount += line.qty
+                orderStartedAt = minOf(orderStartedAt, line.orderedAt)
+            }
             items.put(
                 JSONObject().apply {
                     put("line_id", line.lineId)
@@ -1394,12 +1398,14 @@ class PosRepository(
                     put("qty", Money.round3(line.qty))
                     put("ordered_at", line.orderedAt)
                     put("options", optionsToJson(options))
+                    put("held_at", line.heldAt.orEmpty())
+                    put("voided", line.voided)
                 },
             )
         }
         require(items.length() > 0) { "The bill does not contain any valid products." }
         subtotal = Money.round2(subtotal)
-        val finalDiscount = Money.round2(discount.coerceIn(0.0, subtotal))
+        val finalDiscount = Money.round2(discount.coerceIn(0.0, subtotal.coerceAtLeast(0.0)))
         val cleanNote = note.trim().take(80)
         val now = heldAt
         val orderStarted = if (orderStartedAt == Long.MAX_VALUE) now else dateTime(orderStartedAt)
@@ -1498,7 +1504,8 @@ class PosRepository(
                     current,
                     item.qty,
                     item.orderedAt,
-                    heldAt = held.createdAt,
+                    heldAt = item.heldAt.ifBlank { held.createdAt },
+                    voided = item.voided,
                 )
             }
             db.delete("pending_bills", "id = ? AND shop_id = ?", arrayOf(id.toString(), shopId.toString()))
@@ -1539,6 +1546,7 @@ class PosRepository(
 
         val validatedLines = mutableListOf<CartLine>()
         for (line in lines) {
+            if (line.voided || line.qty == 0.0) continue
             val qty = Money.round3(line.qty)
             require(kotlin.math.abs(qty) <= CartEngine.MAX_QTY) { "Quantity cannot exceed 100,000." }
             val product = getProduct(line.product.id)?.takeIf { it.active }
@@ -1546,8 +1554,9 @@ class PosRepository(
             val options = currentSelection(product, line.optionIds)
             validatedLines += line.copy(product = product, qty = qty, options = options)
         }
-        // A held correction is allowed to be negative, but the grouped sale
-        // quantity must be non-negative and zero groups are dropped.
+        // New-item corrections may be negative, but each grouped sale quantity
+        // must be non-negative and zero groups are dropped. Voided held items
+        // stay as an audit log and are excluded by groupedBillLines.
         val pricedLines = CartEngine.groupedBillLines(validatedLines)
         require(pricedLines.none { it.qty < 0.0 }) {
             "A quantity correction is larger than the original quantity."
@@ -2012,13 +2021,15 @@ class PosRepository(
                 val item = array.optJSONObject(i) ?: continue
                 val productId = item.optLong("product_id", 0L)
                 val qty = item.optDouble("qty", 0.0)
-                if (productId <= 0 || !qty.isFinite() || qty <= 0) continue
+                if (productId <= 0 || !qty.isFinite() || qty == 0.0) continue
                 val optionArray = item.optJSONArray("options")
                 result += PendingItem(
                     productId = productId,
                     qty = Money.round3(qty),
                     orderedAt = item.optLong("ordered_at", System.currentTimeMillis()),
                     options = if (optionArray == null) emptyList() else optionsFromJson(optionArray.toString()),
+                    heldAt = item.optString("held_at", ""),
+                    voided = item.optBoolean("voided", false),
                 )
             }
             result

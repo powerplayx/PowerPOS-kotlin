@@ -120,6 +120,7 @@ data class CartLine(
     val options: List<OptionSnapshot> = emptyList(),
     val orderedAt: Long = System.currentTimeMillis(),
     val heldAt: String? = null,
+    val voided: Boolean = false,
 ) {
     fun basePrice(tier: Int): Double = product.priceForTier(tier)
     fun optionsTotal(): Double = Money.round2(options.sumOf { it.price })
@@ -160,6 +161,8 @@ data class PendingItem(
     val qty: Double,
     val orderedAt: Long,
     val options: List<OptionSnapshot> = emptyList(),
+    val heldAt: String = "",
+    val voided: Boolean = false,
 )
 
 data class PendingBill(

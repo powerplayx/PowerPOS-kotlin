@@ -72,7 +72,7 @@ object Totals {
     }
 
     fun subtotal(lines: List<CartLine>, tier: Int): Double =
-        Money.round2(lines.sumOf { it.lineTotal(tier) })
+        Money.round2(lines.filterNot { it.voided }.sumOf { it.lineTotal(tier) }).coerceAtLeast(0.0)
 
-    fun itemCount(lines: List<CartLine>): Double = Money.round3(lines.sumOf { it.qty })
+    fun itemCount(lines: List<CartLine>): Double = Money.round3(lines.filterNot { it.voided }.sumOf { it.qty })
 }

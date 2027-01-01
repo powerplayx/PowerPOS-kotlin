@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,15 +94,16 @@ fun CartPanel(
     val billLines = CartEngine.groupedBillLines(state.cart)
     val rows = cartDisplayRows(state.cart)
     val decreaseLine: (CartLine) -> Unit = { line ->
-        if (line.heldAt != null) {
-            viewModel.adjustHeldQuantity(line.lineId, -1.0)
-        } else if (line.qty > 1.0) {
+        if (line.heldAt == null && line.qty > -CartEngine.MAX_QTY) {
             viewModel.setQuantity(line.lineId, line.qty - 1.0)
         }
     }
     val increaseLine: (CartLine) -> Unit = { line ->
-        if (line.heldAt == null) viewModel.setQuantity(line.lineId, line.qty + 1.0)
+        if (line.heldAt == null && line.qty < CartEngine.MAX_QTY) {
+            viewModel.setQuantity(line.lineId, line.qty + 1.0)
+        }
     }
+    val voidHeldLine: (CartLine) -> Unit = { line -> viewModel.voidHeldLine(line.lineId) }
 
     Column(modifier = if (sheetMode) modifier.verticalScroll(rememberScrollState()) else modifier) {
         Row(
@@ -168,7 +170,7 @@ fun CartPanel(
         if (state.cart.isEmpty()) {
             EmptyState(
                 title = "Start the order",
-                body = "Tap a product to add it. Each add becomes its own line; the final bill groups matching items.",
+                body = "Tap a product to add it. New items merge by product and add-ons; held bills stay as read-only logs.",
                 icon = { Icon(Icons.Outlined.ShoppingBag, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                 compact = true,
                 modifier = if (sheetMode) Modifier.fillMaxWidth() else Modifier.weight(1f),
@@ -197,6 +199,7 @@ fun CartPanel(
                                     onDecrease = { decreaseLine(line) },
                                     onIncrease = { increaseLine(line) },
                                     onRemove = { viewModel.removeLine(line.lineId) },
+                                    onVoidHeld = { voidHeldLine(line) },
                                 )
                             }
                         }
@@ -232,6 +235,7 @@ fun CartPanel(
                                     onDecrease = { decreaseLine(line) },
                                     onIncrease = { increaseLine(line) },
                                     onRemove = { viewModel.removeLine(line.lineId) },
+                                    onVoidHeld = { voidHeldLine(line) },
                                 )
                             }
                         }
@@ -347,11 +351,15 @@ fun CartPanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
-                            if (state.cart.any { it.qty <= 0.0 }) {
-                                cartMessage = "Fix negative quantities before holding."
-                            } else {
-                                cartMessage = null
-                                showHold = true
+                            when {
+                                hasNegativeNetQty -> cartMessage =
+                                    "A quantity correction is larger than the original quantity."
+                                billLines.isEmpty() -> cartMessage =
+                                    "The order does not contain any remaining items after corrections."
+                                else -> {
+                                    cartMessage = null
+                                    showHold = true
+                                }
                             }
                         },
                         enabled = state.cart.isNotEmpty(),
@@ -455,13 +463,15 @@ private sealed interface CartDisplayRow {
 
 private fun cartDisplayRows(lines: List<CartLine>): List<CartDisplayRow> {
     val rows = mutableListOf<CartDisplayRow>()
-    var previousHeldAt: String? = null
-    for (line in lines) {
-        val heldAt = line.heldAt
-        if (heldAt != null && heldAt != previousHeldAt) rows += CartDisplayRow.HeldHeader(heldAt)
-        rows += CartDisplayRow.Line(line)
-        previousHeldAt = heldAt
+    val heldGroups = lines
+        .filter { it.heldAt != null }
+        .groupBy { it.heldAt!! }
+        .toSortedMap()
+    for ((heldAt, heldLines) in heldGroups) {
+        rows += CartDisplayRow.HeldHeader(heldAt)
+        heldLines.forEach { rows += CartDisplayRow.Line(it) }
     }
+    lines.filter { it.heldAt == null }.forEach { rows += CartDisplayRow.Line(it) }
     return rows
 }
 
@@ -499,10 +509,18 @@ private fun CartLineCard(
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
     onRemove: () -> Unit,
+    onVoidHeld: () -> Unit,
 ) {
     val canEditAddOns = (state.activeOptions[line.product.id]?.isNotEmpty() == true) || line.options.isNotEmpty()
     val held = line.heldAt != null
-    val negative = line.qty < 0.0
+    val voided = line.voided
+    val negative = line.qty < 0.0 && !voided
+    val strike = if (voided) TextDecoration.LineThrough else TextDecoration.None
+    val amountColor = when {
+        voided -> MaterialTheme.colorScheme.onSurfaceVariant
+        negative -> MaterialTheme.colorScheme.error
+        else -> Color.Unspecified
+    }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (negative) {
@@ -535,15 +553,18 @@ private fun CartLineCard(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            textDecoration = strike,
+                            color = if (voided) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
                         )
                         if (line.options.isNotEmpty()) {
                             Text(
                                 line.options.joinToString("\n") { "• ${it.label(currency)}" },
                                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 16.sp),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = if (voided) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                textDecoration = strike,
                                 modifier = Modifier.padding(top = 2.dp),
                             )
-                        } else if (canEditAddOns) {
+                        } else if (!held && canEditAddOns) {
                             Text(
                                 "No add-ons selected",
                                 style = MaterialTheme.typography.bodySmall,
@@ -555,49 +576,73 @@ private fun CartLineCard(
                         Text(
                             Money.money(line.lineTotal(state.tier), currency),
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (negative) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            color = amountColor,
+                            textDecoration = strike,
                         )
                         Text(
                             "${Money.money(line.unitPrice(state.tier), currency)} each",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textDecoration = strike,
                         )
                     }
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = onDecrease,
-                                enabled = if (held) line.qty > -CartEngine.MAX_QTY else line.qty > 1.0,
-                                modifier = Modifier.size(34.dp),
-                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(16.dp)) }
-                            Text(
-                                Money.quantity(line.qty),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (negative) MaterialTheme.colorScheme.error else Color.Unspecified,
-                                modifier = if (held) {
-                                    Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                                } else {
-                                    Modifier
+                    if (held) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Outlined.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(start = 9.dp)
+                                        .size(14.dp),
+                                )
+                                Text(
+                                    Money.quantity(line.qty),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = amountColor,
+                                    textDecoration = strike,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = onDecrease,
+                                    enabled = line.qty > -CartEngine.MAX_QTY,
+                                    modifier = Modifier.size(34.dp),
+                                ) { Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(16.dp)) }
+                                Text(
+                                    Money.quantity(line.qty),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (negative) MaterialTheme.colorScheme.error else Color.Unspecified,
+                                    modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
                                         .clickable(onClick = onQuantityTap)
-                                        .padding(horizontal = 7.dp, vertical = 4.dp)
-                                },
-                            )
-                            IconButton(
-                                onClick = onIncrease,
-                                enabled = !held,
-                                modifier = Modifier.size(34.dp),
-                            ) { Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(16.dp)) }
+                                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                                )
+                                IconButton(
+                                    onClick = onIncrease,
+                                    enabled = line.qty < CartEngine.MAX_QTY,
+                                    modifier = Modifier.size(34.dp),
+                                ) { Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(16.dp)) }
+                            }
                         }
                     }
-                    if (canEditAddOns) {
+                    if (!held && canEditAddOns) {
                         TextButton(
                             onClick = onEditAddOns,
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -608,10 +653,26 @@ private fun CartLineCard(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    IconButton(
-                        onClick = onRemove,
-                        modifier = Modifier.size(34.dp),
-                    ) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove ${line.product.description}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(19.dp)) }
+                    if (held) {
+                        if (!voided) {
+                            IconButton(
+                                onClick = onVoidHeld,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Void held item ${line.product.description}",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        IconButton(
+                            onClick = onRemove,
+                            modifier = Modifier.size(34.dp),
+                        ) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove ${line.product.description}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(19.dp)) }
+                    }
                 }
             }
         }

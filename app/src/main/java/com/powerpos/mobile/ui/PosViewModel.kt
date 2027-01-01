@@ -355,7 +355,17 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         try {
             _state.update { current ->
                 var changed = CartEngine.changeOptions(current.cart, lineId, options)
-                if (qty != null) changed = CartEngine.setQuantity(changed, lineId, qty)
+                if (qty != null && line.heldAt == null) {
+                    val key = CartEngine.selectionKey(line.product.id, options.map { it.id })
+                    val target = changed.firstOrNull { it.comboKey == key && it.heldAt == null }
+                    if (target != null) {
+                        // When a new line merges into another new line, replace only
+                        // this line's quantity contribution.
+                        val desired = if (target.lineId == lineId) qty
+                        else Money.round3(target.qty - line.qty + qty)
+                        changed = CartEngine.setQuantity(changed, target.lineId, desired)
+                    }
+                }
                 current.copy(cart = changed, kitchenMessage = null)
             }
         } catch (exception: IllegalArgumentException) {
@@ -382,15 +392,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         clampDiscount()
     }
 
-    fun adjustHeldQuantity(lineId: String, delta: Double) {
-        try {
-            _state.update {
-                it.copy(cart = CartEngine.adjustHeldQuantity(it.cart, lineId, delta), kitchenMessage = null)
-            }
-            clampDiscount()
-        } catch (exception: IllegalArgumentException) {
-            _events.tryEmit(exception.message ?: "The quantity could not be changed.")
-        }
+    fun voidHeldLine(lineId: String) {
+        _state.update { it.copy(cart = CartEngine.voidHeldLine(it.cart, lineId), kitchenMessage = null) }
+        clampDiscount()
     }
 
     fun removeLine(lineId: String) {
@@ -430,8 +434,13 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value
         val user = current.user ?: return
         val shop = current.shop ?: return
-        if (current.cart.any { it.qty <= 0.0 }) {
-            _events.tryEmit("Fix negative quantities before holding.")
+        val billLines = CartEngine.groupedBillLines(current.cart)
+        if (billLines.isEmpty()) {
+            _events.tryEmit("The order does not contain any remaining items after corrections.")
+            return
+        }
+        if (billLines.any { it.qty < 0.0 }) {
+            _events.tryEmit("A quantity correction is larger than the original quantity.")
             return
         }
         viewModelScope.launch {
