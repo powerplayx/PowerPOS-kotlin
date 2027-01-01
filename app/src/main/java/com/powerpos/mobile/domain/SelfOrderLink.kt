@@ -11,7 +11,7 @@ enum class SelfOrderLinkError {
 
 /**
  * Validates the customer self-order link printed as a QR code on the brochure
- * cover. A blank value is allowed and simply omits the QR.
+ * cover and the pre-sale bill. A blank value is allowed and simply omits the QR.
  */
 object SelfOrderLink {
     const val MAX_LENGTH = 512
@@ -48,4 +48,11 @@ object SelfOrderLink {
     }
 
     fun qrContent(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() && validate(it) == null }
+
+    /**
+     * The QR is printed only when self order is enabled in Shop settings and the
+     * stored link is a valid, non-loopback http/https address.
+     */
+    fun qrContent(shop: Shop): String? =
+        if (shop.selfOrderEnabled) qrContent(shop.selfOrderUrl) else null
 }

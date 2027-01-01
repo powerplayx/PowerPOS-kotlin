@@ -12,6 +12,7 @@ class AppStringsTest {
         assertEquals("Import folder", english.t("Import folder"))
         assertEquals("Export brochure", english.t("Export brochure"))
         assertEquals("Copy receipt", english.t("Copy receipt"))
+        assertEquals("Pre-sale bill", english.t("Pre-sale bill"))
         assertEquals("27 products · 16 active add-ons", english.t("27 products · 16 active add-ons"))
         assertEquals("Sale POWERPOS-270101-0001 completed.", english.t("Sale POWERPOS-270101-0001 completed."))
         assertEquals("Pad Thai", english.t("Pad Thai"))
@@ -40,9 +41,31 @@ class AppStringsTest {
         assertEquals("ปีก่อนหน้า", thai.t("Previous year"))
         assertEquals("ปีถัดไป", thai.t("Next year"))
         assertEquals("ลิงก์สั่งซื้อด้วยตนเอง", thai.t("Self-order URL"))
+        assertEquals("เปิดใช้การสั่งซื้อด้วยตนเอง", thai.t("Enable self order"))
         assertEquals(
-            "ลูกค้าสามารถสแกน QR บนปกโบรชัวร์เพื่อเปิดลิงก์นี้ได้ วางลิงก์สั่งซื้อของลูกค้าจาก PowerPOS-online เช่น https://your-domain/PowerPOS/self-order.php?t=... เว้นว่างไว้หากไม่ต้องการแสดง QR",
-            thai.t("Customers can scan the QR on the brochure cover to open this link. Paste the customer self-order link from PowerPOS-online, for example https://your-domain/PowerPOS/self-order.php?t=... Leave blank to omit the QR."),
+            "แสดง QR สั่งซื้อด้วยตนเองบนบิลก่อนชำระและปกโบรชัวร์ ค่าเริ่มต้นคือปิด ต้องมีลิงก์สั่งซื้อด้วยตนเองที่ถูกต้อง",
+            thai.t("Show the self-order QR on the pre-sale bill and brochure cover. Default is off. A valid Self-order URL is required."),
+        )
+        assertEquals("บิลก่อนชำระ", thai.t("Pre-sale bill"))
+        assertEquals(
+            "สำเนาสำหรับลูกค้า · ไม่ใช่ใบเสร็จ",
+            thai.t("Customer copy · not a receipt"),
+        )
+        assertEquals(
+            "ลูกค้าสามารถสแกน QR บนบิลก่อนชำระหรือปกโบรชัวร์เพื่อเปิดลิงก์นี้ได้เมื่อเปิดใช้การสั่งซื้อด้วยตนเอง วางลิงก์สั่งซื้อของลูกค้าจาก PowerPOS-online เช่น https://your-domain/PowerPOS/self-order.php?t=...",
+            thai.t("Customers can scan the QR on the pre-sale bill or brochure cover to open this link when self order is enabled. Paste the customer self-order link from PowerPOS-online, for example https://your-domain/PowerPOS/self-order.php?t=..."),
+        )
+        assertEquals(
+            "กรุณากรอกลิงก์สั่งซื้อด้วยตนเองก่อนเปิดใช้การสั่งซื้อด้วยตนเอง",
+            thai.t("Enter the self-order URL before enabling self order."),
+        )
+        assertEquals(
+            "ไม่สามารถพิมพ์บิลก่อนชำระได้",
+            thai.t("The pre-sale bill could not be printed."),
+        )
+        assertEquals(
+            "ไม่สามารถโหลดบิลก่อนชำระได้",
+            thai.t("The pre-sale bill could not be loaded."),
         )
         assertEquals(
             "กรุณากรอกลิงก์สั่งซื้อด้วยตนเองแบบเต็มที่ขึ้นต้นด้วย http:// หรือ https://",

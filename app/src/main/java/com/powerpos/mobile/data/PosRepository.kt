@@ -160,6 +160,9 @@ class PosRepository(
             "Printer label must be 32 characters or fewer."
         }
         val selfOrderUrl = SelfOrderLink.normalize(shop.selfOrderUrl)
+        if (shop.selfOrderEnabled && selfOrderUrl.isEmpty()) {
+            throw IllegalArgumentException("Enter the self-order URL before enabling self order.")
+        }
         val existing = getShop()?.takeIf { it.id == shop.id }
             ?: throw IllegalArgumentException("This shop is not available.")
         var newLogo: File? = null
@@ -190,6 +193,7 @@ class PosRepository(
             put("kitchen_printer_label", kitchenLabel)
             put("kitchen_printer_code_page", shop.kitchenPrinterCodePage)
             put("self_order_url", selfOrderUrl)
+            put("self_order_enabled", if (shop.selfOrderEnabled) 1 else 0)
             put("updated_at", now())
         }
         try {
@@ -2059,6 +2063,7 @@ class PosRepository(
             kitchenPrinterLabel = c.text("kitchen_printer_label"),
             kitchenPrinterCodePage = c.dbl("kitchen_printer_code_page").toInt(),
             selfOrderUrl = c.text("self_order_url"),
+            selfOrderEnabled = c.dbl("self_order_enabled") != 0.0,
         )
 
     private fun mapUser(c: Cursor): User = User(
@@ -2244,12 +2249,15 @@ class PosRepository(
             if (oldVersion < 8) {
                 db.execSQL("ALTER TABLE shops ADD COLUMN self_order_url TEXT NOT NULL DEFAULT ''")
             }
+            if (oldVersion < 9) {
+                db.execSQL("ALTER TABLE shops ADD COLUMN self_order_enabled INTEGER NOT NULL DEFAULT 0")
+            }
         }
     }
 
     companion object {
         const val DB_NAME = "powerpos.db"
-        const val DB_VERSION = 8
+        const val DB_VERSION = 9
         private const val META_DEMO_LOGO_SEEDED = "demo_shop_logo_seeded"
 
         private const val PRODUCT_OPTIONS_TABLE =
@@ -2270,7 +2278,7 @@ class PosRepository(
                 image_path TEXT NOT NULL DEFAULT '', kitchen_printer_enabled INTEGER NOT NULL DEFAULT 0,
                 kitchen_printer_hosts TEXT NOT NULL DEFAULT '', kitchen_printer_port INTEGER NOT NULL DEFAULT 9100,
                 kitchen_printer_label TEXT NOT NULL DEFAULT 'Kitchen', kitchen_printer_code_page INTEGER NOT NULL DEFAULT 20,
-                self_order_url TEXT NOT NULL DEFAULT '',
+                self_order_url TEXT NOT NULL DEFAULT '', self_order_enabled INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,

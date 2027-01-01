@@ -17,10 +17,20 @@ class QrSvgTest {
         val svg = QrSvg.forContent("PowerPOS receipt QR")
         assertTrue(svg.startsWith("<svg "))
         assertTrue(svg.contains("class=\"receipt-qr-code\""))
+        assertTrue(svg.contains("aria-label=\"PromptPay QR code\""))
         assertTrue(svg.contains("<rect width="))
         assertTrue(svg.contains("<path d="))
         assertFalse(svg.contains("<script"))
         assertFalse(svg.contains("<image"))
+        assertFalse(svg.contains("href="))
+    }
+
+    @Test
+    fun aCustomAriaLabelDescribesASelfOrderQr() {
+        val svg = QrSvg.forContent("https://shop.example/order", ariaLabel = "Self-order QR code")
+        assertTrue(svg.contains("aria-label=\"Self-order QR code\""))
+        assertFalse(svg.contains("PromptPay QR code"))
+        assertFalse(svg.contains("<script"))
         assertFalse(svg.contains("href="))
     }
 

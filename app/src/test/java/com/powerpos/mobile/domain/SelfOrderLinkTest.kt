@@ -7,6 +7,26 @@ import org.junit.Test
 
 class SelfOrderLinkTest {
     @Test
+    fun shopQrContentRequiresTheSwitchAndAValidLink() {
+        val link = "https://shop.example/PowerPOS/self-order.php?t=abc123"
+        assertNull(SelfOrderLink.qrContent(Shop(selfOrderUrl = link)))
+        assertNull(SelfOrderLink.qrContent(Shop(selfOrderEnabled = false, selfOrderUrl = link)))
+        assertEquals(
+            link,
+            SelfOrderLink.qrContent(Shop(selfOrderEnabled = true, selfOrderUrl = "  $link  ")),
+        )
+        assertNull(SelfOrderLink.qrContent(Shop(selfOrderEnabled = true)))
+        assertNull(SelfOrderLink.qrContent(Shop(selfOrderEnabled = true, selfOrderUrl = "   ")))
+        assertNull(SelfOrderLink.qrContent(Shop(selfOrderEnabled = true, selfOrderUrl = "shop.example/order")))
+        assertNull(SelfOrderLink.qrContent(Shop(selfOrderEnabled = true, selfOrderUrl = "ftp://shop.example/order")))
+        assertNull(
+            SelfOrderLink.qrContent(
+                Shop(selfOrderEnabled = true, selfOrderUrl = "http://127.0.0.1:8090/PowerPOS/self-order.php?t=abc"),
+            ),
+        )
+    }
+
+    @Test
     fun acceptsBlankAndFullHttpOrHttpsLinksIncludingLanAddressesAndTokens() {
         assertNull(SelfOrderLink.validate(""))
         assertNull(SelfOrderLink.validate("   "))

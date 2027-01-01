@@ -26,6 +26,7 @@ data class Shop(
     val kitchenPrinterLabel: String = "Kitchen",
     val kitchenPrinterCodePage: Int = 20,
     val selfOrderUrl: String = "",
+    val selfOrderEnabled: Boolean = false,
 )
 
 data class User(
@@ -137,6 +138,22 @@ data class OrderTotals(
     val total: Double = 0.0,
 ) {
     val net: Double get() = Money.round2(subtotal - discount)
+}
+
+/** Snapshot of the open cart printed as a customer copy before payment. */
+data class PreSaleBill(
+    val shop: Shop = Shop(),
+    val cashierName: String = "",
+    val priceTier: Int = 1,
+    val lines: List<CartLine> = emptyList(),
+    val totals: OrderTotals = OrderTotals(),
+    val createdAt: String = "",
+) {
+    companion object {
+        fun timestamp(nowMillis: Long = System.currentTimeMillis()): String =
+            java.text.SimpleDateFormat("MMM d, yyyy · HH:mm", java.util.Locale.US)
+                .format(java.util.Date(nowMillis))
+    }
 }
 
 data class PendingItem(

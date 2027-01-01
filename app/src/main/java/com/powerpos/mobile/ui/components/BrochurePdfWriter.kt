@@ -363,7 +363,7 @@ class BrochurePdfWriter(private val context: Context) {
 
         val infoBottom = infoTop + COVER_INFO_HEIGHT
         val regionBottom = legendBaseline - 29f
-        val selfOrderUrl = SelfOrderLink.qrContent(shop.selfOrderUrl)
+        val selfOrderUrl = SelfOrderLink.qrContent(shop)
         val indexTop = if (selfOrderUrl != null) {
             val qrTop = infoBottom + COVER_QR_GAP
             if (drawSelfOrderPanel(canvas, selfOrderUrl, qrTop, fonts) > 0f) {

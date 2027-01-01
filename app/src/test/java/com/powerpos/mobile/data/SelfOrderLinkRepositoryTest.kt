@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.powerpos.mobile.PowerPosApp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +29,7 @@ class SelfOrderLinkRepositoryTest {
         val repo = repository()
         val original = repo.getShop()!!
         assertEquals("", original.selfOrderUrl)
+        assertFalse(original.selfOrderEnabled)
 
         val link = "https://shop.example/PowerPOS/self-order.php?t=test-token"
         val saved = repo.saveShop(original.copy(selfOrderUrl = "  $link  "))
@@ -55,5 +58,43 @@ class SelfOrderLinkRepositoryTest {
             }
         }
         assertEquals("https://shop.example/order?t=one", repo.getShop()!!.selfOrderUrl)
+    }
+
+    @Test
+    fun selfOrderSwitchStartsOffPersistsAndRequiresAUrlToEnable() {
+        val repo = repository()
+        val original = repo.getShop()!!
+        assertFalse(original.selfOrderEnabled)
+
+        val link = "https://shop.example/PowerPOS/self-order.php?t=switch-token"
+        assertThrows(IllegalArgumentException::class.java) {
+            repo.saveShop(original.copy(selfOrderEnabled = true))
+        }
+        assertFalse(repo.getShop()!!.selfOrderEnabled)
+        assertEquals("", repo.getShop()!!.selfOrderUrl)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            repo.saveShop(original.copy(selfOrderEnabled = true, selfOrderUrl = "   "))
+        }
+        assertFalse(repo.getShop()!!.selfOrderEnabled)
+
+        val enabled = repo.saveShop(original.copy(selfOrderEnabled = true, selfOrderUrl = link))
+        assertTrue(enabled.selfOrderEnabled)
+        assertEquals(link, enabled.selfOrderUrl)
+
+        val reopened = PosRepository(ApplicationProvider.getApplicationContext()).getShop()!!
+        assertTrue(reopened.selfOrderEnabled)
+        assertEquals(link, reopened.selfOrderUrl)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            repo.saveShop(enabled.copy(selfOrderUrl = "   "))
+        }
+        assertTrue(repo.getShop()!!.selfOrderEnabled)
+        assertEquals(link, repo.getShop()!!.selfOrderUrl)
+
+        val disabled = repo.saveShop(enabled.copy(selfOrderEnabled = false))
+        assertFalse(disabled.selfOrderEnabled)
+        assertEquals(link, disabled.selfOrderUrl)
+        assertFalse(PosRepository(ApplicationProvider.getApplicationContext()).getShop()!!.selfOrderEnabled)
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -47,7 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.powerpos.mobile.domain.Money
+import com.powerpos.mobile.domain.PreSaleBill
 import com.powerpos.mobile.domain.PromptPay
+import com.powerpos.mobile.domain.Shop
 import com.powerpos.mobile.ui.AppUiState
 import com.powerpos.mobile.ui.theme.BrandSoft
 import com.powerpos.mobile.ui.theme.Green
@@ -68,6 +71,7 @@ fun CheckoutDialog(
     var paidText by remember { mutableStateOf(Money.inputMoney(totals.total)) }
     var note by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var preSaleBill by remember { mutableStateOf<PreSaleBill?>(null) }
     val paid = Money.parseMoney(paidText)
     val isCash = method == "cash"
     val difference = (paid ?: 0.0) - totals.total
@@ -210,6 +214,28 @@ fun CheckoutDialog(
                             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                             SummaryRow("Total", Money.money(totals.total, currency), emphasized = true)
                         }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            preSaleBill = PreSaleBill(
+                                shop = state.shop ?: Shop(),
+                                cashierName = state.user?.fullName.orEmpty(),
+                                priceTier = state.tier,
+                                lines = state.cart,
+                                totals = totals,
+                                createdAt = PreSaleBill.timestamp(),
+                            )
+                        },
+                        enabled = state.cart.isNotEmpty(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Outlined.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pre-sale bill")
                     }
                     Spacer(Modifier.height(14.dp))
                     Text("PAYMENT METHOD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -356,5 +382,9 @@ fun CheckoutDialog(
             }
             }
         }
+    }
+
+    preSaleBill?.let { bill ->
+        PreSaleBillDialog(bill = bill, onDismiss = { preSaleBill = null })
     }
 }

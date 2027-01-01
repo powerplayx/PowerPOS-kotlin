@@ -111,6 +111,7 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
     var promptPayId by remember(shop.id) { mutableStateOf(shop.promptPayId) }
     var promptPayName by remember(shop.id) { mutableStateOf(shop.promptPayName) }
     var selfOrderUrl by remember(shop.id) { mutableStateOf(shop.selfOrderUrl) }
+    var selfOrderEnabled by remember(shop.id) { mutableStateOf(shop.selfOrderEnabled) }
     var selfOrderError by remember(shop.id) { mutableStateOf<String?>(null) }
     var kitchenEnabled by remember(shop.id) { mutableStateOf(shop.kitchenPrinterEnabled) }
     var kitchenHosts by remember(shop.id) { mutableStateOf(shop.kitchenPrinterHosts) }
@@ -367,6 +368,13 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                     SettingsField("Receipt header", receiptHeader, { receiptHeader = it; error = null }, enabled = isAdmin, modifier = Modifier.weight(1f))
                 }
                 SettingsField("Email", email, { email = it; error = null }, enabled = isAdmin, keyboardType = KeyboardType.Email, modifier = Modifier.fillMaxWidth())
+                SettingSwitch(
+                    title = "Enable self order",
+                    body = "Show the self-order QR on the pre-sale bill and brochure cover. Default is off. A valid Self-order URL is required.",
+                    checked = selfOrderEnabled,
+                    enabled = isAdmin,
+                    onChange = { selfOrderEnabled = it; selfOrderError = null; error = null },
+                )
                 SettingsField("Self-order URL", selfOrderUrl, { selfOrderUrl = it; selfOrderError = null; error = null }, enabled = isAdmin, keyboardType = KeyboardType.Uri, modifier = Modifier.fillMaxWidth())
                 if (selfOrderError != null) {
                     Text(
@@ -377,7 +385,7 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                     )
                 } else {
                     Text(
-                        "Customers can scan the QR on the brochure cover to open this link. Paste the customer self-order link from PowerPOS-online, for example https://your-domain/PowerPOS/self-order.php?t=... Leave blank to omit the QR.",
+                        "Customers can scan the QR on the pre-sale bill or brochure cover to open this link when self order is enabled. Paste the customer self-order link from PowerPOS-online, for example https://your-domain/PowerPOS/self-order.php?t=...",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp, bottom = 3.dp),
@@ -825,6 +833,11 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                                 selfOrderError = exception.message ?: "Enter a valid self-order URL."
                                 throw exception
                             }
+                            if (selfOrderEnabled && selfOrderUrlValue.isEmpty()) {
+                                val message = "Enter the self-order URL before enabling self order."
+                                selfOrderError = message
+                                throw IllegalArgumentException(message)
+                            }
                             saving = true
                             val update = shop.copy(
                                 name = name.trim(),
@@ -841,6 +854,7 @@ fun SettingsScreen(state: AppUiState, viewModel: PosViewModel, modifier: Modifie
                                 promptPayId = promptPayId.trim(),
                                 promptPayName = promptPayName.trim(),
                                 selfOrderUrl = selfOrderUrlValue,
+                                selfOrderEnabled = selfOrderEnabled,
                                 kitchenPrinterEnabled = kitchenEnabled,
                                 kitchenPrinterHosts = kitchenHostsList.joinToString(", "),
                                 kitchenPrinterPort = kitchenPortValue,

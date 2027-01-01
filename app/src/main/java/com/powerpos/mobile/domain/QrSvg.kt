@@ -20,7 +20,7 @@ object QrSvg {
             ),
         )
 
-    fun forContent(content: String, margin: Int = 4): String {
+    fun forContent(content: String, margin: Int = 4, ariaLabel: String = "PromptPay QR code"): String {
         val matrix = matrix(content, margin)
         val width = matrix.width
         val height = matrix.height
@@ -40,7 +40,7 @@ object QrSvg {
             }
         }
         return "<svg class=\"receipt-qr-code\" xmlns=\"http://www.w3.org/2000/svg\" " +
-            "viewBox=\"0 0 $width $height\" role=\"img\" aria-label=\"PromptPay QR code\" " +
+            "viewBox=\"0 0 $width $height\" role=\"img\" aria-label=\"${ariaLabel.replace("\"", "&quot;")}\" " +
             "shape-rendering=\"crispEdges\"><rect width=\"$width\" height=\"$height\" fill=\"#fff\"/>" +
             "<path d=\"$path\" fill=\"#000\"/></svg>"
     }
