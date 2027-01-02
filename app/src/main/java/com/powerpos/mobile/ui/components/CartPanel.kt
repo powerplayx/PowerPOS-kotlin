@@ -509,6 +509,9 @@ internal fun cartRevealIndex(rows: List<CartDisplayRow>, lineId: String?): Int {
 
 internal fun cartDisplayRows(lines: List<CartLine>): List<CartDisplayRow> {
     val rows = mutableListOf<CartDisplayRow>()
+    // New input stays above the hold separator so the last added row is directly
+    // above the hold date/time, with the fixed held logs following underneath.
+    lines.filter { it.heldAt == null }.forEach { rows += CartDisplayRow.Line(it) }
     val heldGroups = lines
         .filter { it.heldAt != null }
         .groupBy { it.heldAt!! }
@@ -517,7 +520,6 @@ internal fun cartDisplayRows(lines: List<CartLine>): List<CartDisplayRow> {
         rows += CartDisplayRow.HeldHeader(heldAt)
         heldLines.forEach { rows += CartDisplayRow.Line(it) }
     }
-    lines.filter { it.heldAt == null }.forEach { rows += CartDisplayRow.Line(it) }
     return rows
 }
 

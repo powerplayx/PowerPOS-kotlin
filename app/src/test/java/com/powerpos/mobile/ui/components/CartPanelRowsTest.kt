@@ -20,7 +20,7 @@ class CartPanelRowsTest {
         is CartDisplayRow.Line -> "line:${row.line.lineId}"
     }
 
-    @Test fun heldGroupsAreSortedAndNewRowsComeAfterThem() {
+    @Test fun newRowsComeFirstAndHeldGroupsAreSortedBelowThem() {
         val lines = listOf(
             CartLine(lineId = "new", product = product, qty = 1.0, orderedAt = 0L),
             CartLine(
@@ -42,17 +42,17 @@ class CartPanelRowsTest {
         val rows = cartDisplayRows(lines)
         assertEquals(
             listOf(
+                "line:new",
                 "header:2027-01-01 23:00:00",
                 "line:early",
                 "header:2027-01-02 00:39:00",
                 "line:late",
-                "line:new",
             ),
             rows.map(::rowKey),
         )
     }
 
-    @Test fun mergedNewAdditionResolvesToTheRowBelowHeldLogs() {
+    @Test fun mergedNewAdditionResolvesAboveTheHeldLogs() {
         var lines = CartEngine.add(
             emptyList(),
             product,
@@ -66,8 +66,8 @@ class CartPanelRowsTest {
 
         val rows = cartDisplayRows(lines)
         val index = cartRevealIndex(rows, targetId)
-        assertTrue(index > 0)
-        assertTrue(rows.take(index).any { it is CartDisplayRow.HeldHeader })
+        assertEquals(0, index)
+        assertTrue(rows.drop(index + 1).any { it is CartDisplayRow.HeldHeader })
         val row = rows[index] as CartDisplayRow.Line
         assertEquals(targetId, row.line.lineId)
         assertEquals(3.0, row.line.qty, 0.001)
