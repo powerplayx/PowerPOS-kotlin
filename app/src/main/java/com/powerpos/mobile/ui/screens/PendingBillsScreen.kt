@@ -231,7 +231,7 @@ private fun PendingCard(
                             fontWeight = FontWeight.Bold,
                             textDecoration = strike,
                             color = when {
-                                voided -> MaterialTheme.colorScheme.onSurfaceVariant
+                                voided -> MaterialTheme.colorScheme.error
                                 negative -> MaterialTheme.colorScheme.error
                                 else -> MaterialTheme.colorScheme.primary
                             },
@@ -243,13 +243,13 @@ private fun PendingCard(
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 textDecoration = strike,
-                                color = if (voided) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                                color = if (voided) MaterialTheme.colorScheme.error else Color.Unspecified,
                             )
                             if (item.options.isNotEmpty()) {
                                 Text(
                                     item.options.joinToString(" · ") { it.label(currency) },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (voided) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                    color = if (voided) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                     textDecoration = strike,
                                 )
                             }

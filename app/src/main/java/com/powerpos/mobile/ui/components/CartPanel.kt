@@ -566,7 +566,7 @@ private fun CartLineCard(
     val negative = line.qty < 0.0 && !voided
     val strike = if (voided) TextDecoration.LineThrough else TextDecoration.None
     val amountColor = when {
-        voided -> MaterialTheme.colorScheme.onSurfaceVariant
+        voided -> MaterialTheme.colorScheme.error
         negative -> MaterialTheme.colorScheme.error
         else -> Color.Unspecified
     }
@@ -603,13 +603,13 @@ private fun CartLineCard(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             textDecoration = strike,
-                            color = if (voided) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                            color = if (voided) MaterialTheme.colorScheme.error else Color.Unspecified,
                         )
                         if (line.options.isNotEmpty()) {
                             Text(
                                 line.options.joinToString("\n") { "• ${it.label(currency)}" },
                                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 16.sp),
-                                color = if (voided) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                color = if (voided) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                 textDecoration = strike,
                                 modifier = Modifier.padding(top = 2.dp),
                             )
@@ -631,7 +631,7 @@ private fun CartLineCard(
                         Text(
                             "${Money.money(line.unitPrice(state.tier), currency)} each",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (voided) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             textDecoration = strike,
                         )
                     }
